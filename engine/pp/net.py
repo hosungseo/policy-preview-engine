@@ -61,3 +61,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def urlopen(request, *, timeout):
     """Anthropic's stdlib transport uses the same no-redirect policy as httpx."""
     return urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout)
+
+
+def public_mcp_client(timeout=60):
+    """SDK transport with the shared redirect policy and no inherited credentials/proxies."""
+    return httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=timeout,
+                             headers={'User-Agent': 'policy-preview-engine'})
