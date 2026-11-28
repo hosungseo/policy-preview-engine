@@ -20,6 +20,9 @@ def test_public_real_start_requires_estimate(monkeypatch):
     monkeypatch.delenv('PP_MOCK', raising=False)
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setattr(mcp_setup, 'mock_mode', lambda: False)
+    from pp.jobs import Jobs
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'fake-credential')
+    monkeypatch.setattr(Jobs, 'start', lambda *a, **k: pytest.fail('paid work must never be scheduled without a plan'))
     server = create_server()
     async def call():
         return await server.call_tool('start_run', dict(policy_text='공개 정책 안내', i_confirm_public=True))
@@ -118,6 +121,7 @@ def test_paid_ask_masks_every_model_payload(fake_models, monkeypatch):
     assert stages == {'react', 'judge', 'clarity'}
     assert all('010-1234-5678' not in p and 'citizen@example.com' not in p for p in sent)
     assert 'mapping' not in result and result['masked']['휴대전화'] == 1
+    assert result['estimate']['policy_chars'] == len(text)
 
 
 from test_public_interfaces import fake_models  # noqa: E402,F401

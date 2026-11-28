@@ -194,6 +194,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
     mcp_setup.preflight(credentials)
     run_progress.report("preparing")
     from . import pii_mask
+    source_policy = policy_text
     policy_text, masked_counts, _ = pii_mask.mask(policy_text)
     title = policy_text.strip().splitlines()[0][:120]
     # Explicit DBs take precedence. Otherwise use the portable, attributed 20k bundle.
@@ -326,7 +327,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
                            "reaction_failures": bool(failures), "unverified_quotes": bool(mismatches),
                            "grouping_basis": grouping_basis, "confirmed_conditions": bool(norm_conditions),
                            "panel_separation": True},
-            "estimate": estimate(policy_text, sample, i_confirm_public=i_confirm_public, limits=limits,
+            "estimate": estimate(source_policy, sample, i_confirm_public=i_confirm_public, limits=limits,
                                  conditions=conditions, decision_sample=decision_sample, credentials=credentials, baseline=baseline),
             **public,
             **numeric,
