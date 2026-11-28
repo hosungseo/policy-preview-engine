@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 import hashlib
 import json
 import os
@@ -170,7 +170,9 @@ def quote(data, usd, case_id=None):
     """Add accounting fields only at the public Jobs estimate boundary."""
     mock = mcp_setup.mock_mode()
     rate = 0 if mock else settings()["rate"]
-    data["estimated_cost_krw"] = {k: krw(data["estimated_cost_usd"][k], rate) for k in ("mid", "high")}
+    expected = Decimal(str(data["estimated_cost_usd"]["mid"])) * Decimal(str(rate))
+    data["estimated_cost_krw"] = dict(mid=int(expected.to_integral_value(rounding=ROUND_HALF_UP)),
+                                     high=krw(data["estimated_cost_usd"]["high"], rate))
     data["reservation_krw"] = krw(usd, rate)
     data["cap_check"] = cap_check(usd, case_id or ("new-case" if data.get("kind") in {"review", "law_check", "reask"} else None))
     return data

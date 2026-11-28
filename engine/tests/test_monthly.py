@@ -424,3 +424,9 @@ def test_failed_budget_reload_never_zeroes_an_existing_paid_journal():
     assert entries()[0]["status"] == "reserved"
     monthly.cleanup()
     assert entries()[0]["settled_krw"] == 1
+
+
+def test_estimate_rounds_expected_cost_but_ceil_reservation():
+    quote = monthly.quote({"estimated_cost_usd": {"low": 0, "mid": .0001, "high": .0001}}, .0001)
+    assert quote["estimated_cost_krw"] == {"mid": 0, "high": 1}
+    assert quote["reservation_krw"] == 1
