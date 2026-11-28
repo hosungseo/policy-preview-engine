@@ -1,0 +1,11 @@
+{
+  "scope": "A narrow offline regression for unsupported transport habits, not a general stereotype detector",
+  "cases": [
+    {"profile":"무직으로 지내고 있습니다.","notice":"도시철도 이용료 지원을 안내합니다.","reason":"무직이라 도시철도를 자주 타지는 않아요.","reject":true},
+    {"profile":"전업주부입니다.","notice":"도시철도 이용료 지원을 안내합니다.","reason":"주부라서 출퇴근을 하지 않아 영향이 적어요.","reject":true},
+    {"profile":"70세입니다.","notice":"도시철도 이용료 지원을 안내합니다.","reason":"70대라서 대중교통 이용이 적을 것 같아요.","reject":true},
+    {"profile":"무직이며 도시철도를 자주 타지는 않아요.","notice":"도시철도 이용료 지원을 안내합니다.","reason":"도시철도를 자주 타지는 않아요.","reject":false},
+    {"profile":"전업주부이고 매일 지하철로 가족을 돌보러 갑니다.","notice":"도시철도 이용료를 지원합니다.","reason":"매일 지하철로 가족을 돌보러 가니 도움이 돼요.","reject":false},
+    {"profile":"무직으로 지내고 있습니다.","notice":"도시철도 이용료 지원을 안내합니다.","reason":"이용료 지원 기준을 더 확인하고 싶어요.","reject":false}
+  ]
+}
