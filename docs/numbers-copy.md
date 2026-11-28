@@ -116,3 +116,8 @@ slice_results filters, panel, n, rates, variability, reasons[{reason,source}], s
 - `stance`는 `support`·`oppose`·`unknown`, `panel`은 `representative`(기본)·`affected`입니다. 이유 수는 `reason_limit`(0~10, 기본 3)입니다.
 - 도구는 `mcp_copy.TOOLS`에 등록된 문구와 `numbers_copy.slice_text()`를 사용해 고정 `text`를 제공합니다. 도구가 없는 구형 환경만 `get_run(view="full")`의 집단표로 대체합니다.
 - 재집계의 흔들림은 해당 집단에서 다시 계산합니다. 보관 결과는 저장 집단표와 같은 조건이면 그 Jev 행을 먼저 보여 줍니다. 표에 없는 축(시도 포함)과 조건은 숫자 없이 모의(0원) 실행 또는 직접 실행으로 안내합니다. 이유 소표본은 목소리만 보여 주고 문장 모델 쏠림을 알립니다. 같은 지명이라도 시도 강원과 권역 강원을 구분해 표시하며, 잘못된 권역값은 유효한 권역 목록으로 안내합니다.
+
+## AI 검토의 효과를 단정하지 않기
+
+`proven_effect`: AI 검토·합성 비교를 실제 효과의 입증이나 시민 이해도 향상으로 쓰지 않습니다.
+고친 문안은 실제 시민에게 확인해야 합니다.

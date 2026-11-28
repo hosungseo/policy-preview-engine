@@ -1,0 +1,125 @@
+"""P1 mock reviewers, citation verification and deterministic merging."""
+from copy import deepcopy
+import json
+import re
+
+from . import budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, run_progress, segment
+
+LENSES = tuple(prompts.REVIEW_LENSES)
+
+
+def validate(data):
+    findings = data.get("findings")
+    if not isinstance(findings, list) or len(findings) > 12:
+        raise ValueError("invalid findings")
+    for finding in findings:
+        if not isinstance(finding, dict) or finding.get("severity") not in {"block", "fix", "nice"}:
+            raise ValueError("invalid finding")
+        spans = finding.get("spans")
+        if not isinstance(spans, list) or not 1 <= len(spans) <= 3:
+            raise ValueError("invalid spans")
+        if any(not isinstance(s, dict) or any(not isinstance(s.get(k), str) for k in ("start", "end", "quote")) for s in spans):
+            raise ValueError("invalid span")
+        if any(not isinstance(finding.get(k), str) for k in ("problem", "reason")) or not isinstance(finding.get("fix"), dict):
+            raise ValueError("invalid copy")
+    return data
+
+
+def fix_status(fix, rows):
+    by_id = {row["n"]: row["text"] for row in rows}
+    if fix.get("op") == "none":
+        return "none"
+    if fix.get("op") == "replace":
+        if any(not isinstance(fix.get(k), str) for k in ("line", "from_quote", "to")):
+            return "invalid"
+        original = by_id.get(fix["line"], "")
+        if not fix["from_quote"] or original.count(fix["from_quote"]) != 1:
+            return "invalid"
+        if set(re.findall(r"⟦[^⟧]+⟧", fix["to"])) - set(re.findall(r"⟦[^⟧]+⟧", original)):
+            return "invalid"
+        return "ready" if intent_check.values(fix["from_quote"]) == intent_check.values(fix["to"]) else "policy_change"
+    if fix.get("op") == "move":
+        if any(fix.get(k) not in by_id for k in ("from", "to", "after")):
+            return "invalid"
+        return "ready" if fix["from"] <= fix["to"] and not fix["from"] <= fix["after"] <= fix["to"] else "invalid"
+    return "invalid"
+
+
+def _same_target(a, b):
+    af, bf = a["fix"], b["fix"]
+    if af.get("op") != bf.get("op"):
+        return False
+    if af.get("op") == "replace":
+        return (af.get("line"), af.get("from_quote")) == (bf.get("line"), bf.get("from_quote"))
+    if af.get("op") == "move":
+        return (af.get("from"), af.get("to")) == (bf.get("from"), bf.get("to"))
+    return af.get("op") == "none" and [lines.norm(s["quote"]) for s in a["spans"]] == [lines.norm(s["quote"]) for s in b["spans"]]
+
+
+def run(version, requested, limits):
+    if not mcp_setup.mock_mode():
+        raise mcp_setup.SetupError("feature_disabled")
+    run_progress.report("preparing")
+    # Number before masking: substitutions cannot change the line contract.
+    masked_text, counts, mapping = pii_mask.mask("\n".join(r["n"] + "|" + r["text"] for r in version["lines"]))
+    masked_rows = [{"n": row.split("|", 1)[0], "text": row.split("|", 1)[1]} for row in masked_text.splitlines()]
+    findings, lenses, dropped, merged, adjusted = [], [], dict(quote_mismatch=0, safety=0), 0, 0
+    ledger = budget.Budget(limits, path=None)
+    with ledger.scope(), llm.use_transport(None, provider_name="mock", model="mock"):
+        run_progress.report("reviewing")
+        for lens in requested:
+            before = len(ledger.entries)
+            system, prompt = prompts.review_lens(lens, masked_text)
+            try:
+                data = llm.complete_json("review_lens", system, prompt, model="mock", validate=validate, retries=1)
+            except llm.LLMError:
+                lenses.append(dict(id=lens, status="format_error", calls=len(ledger.entries) - before))
+                continue
+            lenses.append(dict(id=lens, status="ok", calls=len(ledger.entries) - before))
+            for finding in data["findings"]:
+                valid = True
+                for span in finding["spans"]:
+                    cited = "\n".join(r["text"] for r in masked_rows if span["start"] <= r["n"] <= span["end"])
+                    if len(span["quote"].strip()) < 4 or not segment.locate(span["quote"], cited):
+                        valid = False
+                        break
+                    span["verified"] = True
+                if not valid:
+                    dropped["quote_mismatch"] += 1
+                    continue
+                finding["fix_status"] = fix_status(finding["fix"], masked_rows)
+                finding.update(lenses=[lens], candidates=[], severity_adjusted=False)
+                if finding["severity"] == "block" and finding.get("code") not in {"B1", "B2", "B3"}:
+                    finding.update(severity="fix", code=None, severity_adjusted=True)
+                    adjusted += 1
+                findings.append(finding)
+    run_progress.report("verifying")
+    combined = []
+    for finding in findings:
+        match = next((f for f in combined if f.get("code") == finding.get("code")
+                      and (finding.get("code") is not None or [lines.norm(s["quote"]) for s in f["spans"]] == [lines.norm(s["quote"]) for s in finding["spans"]])
+                      and any(a["start"] <= b["end"] and b["start"] <= a["end"] for a in f["spans"] for b in finding["spans"])
+                      and _same_target(f, finding)), None)
+        if match:
+            merged += 1
+            match["lenses"] = sorted(set(match["lenses"] + finding["lenses"]))
+            if {"nice": 0, "fix": 1, "block": 2}[finding["severity"]] > {"nice": 0, "fix": 1, "block": 2}[match["severity"]]:
+                match["severity"] = finding["severity"]
+            if match["fix"] != finding["fix"]:
+                match["candidates"] = match["candidates"] or [deepcopy(match["fix"])]
+                if finding["fix"] not in match["candidates"]:
+                    match["candidates"].append(finding["fix"])
+        else:
+            combined.append(finding)
+    # Restore only after verification; never persist the mapping as an artifact.
+    combined = json.loads(pii_mask.restore(json.dumps(combined, ensure_ascii=False), {k: json.dumps(v, ensure_ascii=False)[1:-1] for k, v in mapping.items()}))
+    combined.sort(key=lambda f: ({"block": 0, "fix": 1, "nice": 2}[f["severity"]], f["spans"][0]["start"]))
+    complete = all(lens["status"] == "ok" for lens in lenses)
+    full = set(requested) == set(LENSES)
+    run_progress.report("finalizing")
+    return dict(schema="pp.review/1", scope="full" if full else "partial", status="completed" if complete else "incomplete",
+                full_pass=full and complete, lenses=lenses, findings=combined,
+                counts={s: sum(f["severity"] == s for f in combined) for s in ("block", "fix", "nice")},
+                dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
+                unchanged_line_new_findings=0, model="mock", mode="mock", input_hash=case.digest(masked_text + prompts.REVIEW_RULE),
+                budget=ledger.snapshot())

@@ -113,9 +113,21 @@ def create_server(jobs: Jobs | None = None) -> FastMCP:
         return guarded(lambda: mcp_notices.get_notice(seq, mapping_lbic_id, announce_type), "입법예고 원문 조회이며 분석 결과가 아닙니다.")
 
     @server.tool()
-    def estimate(policy_text: str, sample: StrictInt = service.DEFAULT_SAMPLE, i_confirm_public: StrictBool = False, limits: dict | None = None, seed: StrictInt = 42, conditions: Conditions = None, decision_sample: StrictInt | None = None, baseline: dict | None = None) -> CallToolResult:
+    def estimate(policy_text: str | None = None, sample: StrictInt | None = None, i_confirm_public: StrictBool | None = None, limits: dict | None = None, seed: StrictInt | None = None, conditions: Conditions = None, decision_sample: StrictInt | None = None, baseline: dict | None = None, kind: str = "ask", from_id: str | None = None, public_check: dict | None = None, lenses: list[str] | None = None) -> CallToolResult:
         """Show approximate USD and duration before a paid run. No key needed."""
-        return guarded(lambda: jobs.estimate(policy_text, sample, seed, i_confirm_public=i_confirm_public, limits=limits, conditions=conditions, decision_sample=decision_sample, baseline=baseline), "비용·시간 견적이며 분석 결과가 아닙니다.")
+        return guarded(lambda: jobs.estimate(policy_text, sample, seed, i_confirm_public=i_confirm_public, limits=limits, conditions=conditions, decision_sample=decision_sample, baseline=baseline, kind=kind, from_id=from_id, public_check=public_check, lenses=lenses), "비용·시간 견적이며 분석 결과가 아닙니다.")
+
+    @server.tool()
+    def apply_fixes(review_id: str | list[str], accept: list[StrictInt | str] | Literal["ready_all"] | None = None,
+                    reject: list[dict] | None = None, edited_text: str | None = None,
+                    redo_from: str | None = None, public_check: dict | None = None) -> CallToolResult:
+        """받은 고칠 문구를 무료로 적용하고 원문과 취지를 대조합니다."""
+        return guarded(lambda: jobs.apply_fixes(review_id, accept, reject, edited_text, redo_from, public_check))
+
+    @server.tool()
+    def check_intent(from_id: str, release: list[dict] | None = None) -> CallToolResult:
+        """원문과 판의 정책 값을 무료로 대조하고 사용자가 남긴 이유로 해제합니다."""
+        return guarded(lambda: jobs.check_intent(from_id, release))
 
     @server.tool()
     def start_run(policy_text: str | None = None, sample: StrictInt | None = None, seed: StrictInt | None = None, i_confirm_public: StrictBool | None = None, limits: dict | None = None, plan_id: str | None = None, conditions: Conditions = None, decision_sample: StrictInt | None = None, baseline: dict | None = None) -> CallToolResult:
@@ -156,7 +168,7 @@ def create_server(jobs: Jobs | None = None) -> FastMCP:
 
     @server.tool()
     def get_run(id: str, view: Literal["summary", "full"] = "summary") -> CallToolResult:
-        """단계·진행 정도·예상 남은 시간과 완료 시 한 장 요약을 봅니다. 전체 기록은 view=full. 재시작 전 save_review로 저장하세요."""
+        """실행 단계·요약 또는 디스크의 건·판·검토 기록을 봅니다. 전체 기록은 view=full."""
         return guarded(lambda: jobs.get(id, view=view))
 
     @server.tool()

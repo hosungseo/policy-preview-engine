@@ -12,7 +12,8 @@ RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 A
 def environment(credentials):
     return {'model': service.MODEL, 'clarity_enabled': bool(credentials.typesafe),
             'decision_enabled': service.numbers.enabled(credentials),
-            'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR')}}
+            'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_EGM_CASE_CAP_KRW', 'PP_EGM_MONTHLY_CAP_KRW')},
+            'review_rules': 'review/1:pii/1:lines/1'}
 
 
 class Plans:
@@ -28,6 +29,7 @@ class Plans:
         plan_id = uuid4().hex
         settings = dict(policy_text=policy_text, sample=sample, seed=seed,
                         i_confirm_public=i_confirm_public, limits=normalized, conditions=deepcopy(conditions), decision_sample=decision_sample, baseline=deepcopy(baseline))
+        settings['kind'] = 'ask'
         self.items[plan_id] = {'settings': settings, 'environment': environment(service.Credentials.from_env()), 'run_id': None}
         return {**quote, 'plan_id': plan_id, 'seed': seed, 'recommended_sample': RECOMMENDATION,
                 'plan_notice': '이 계획은 서버 재시작 때 사라집니다. 조건이 바뀌면 다시 estimate하세요. plan_id는 사용자의 유료 실행 승인 자체가 아닙니다.'}
@@ -39,6 +41,8 @@ class Plans:
         settings = deepcopy(plan['settings'])
         for key, value in overrides.items():
             if value is not None:
+                if key not in settings:
+                    raise service.RequestError('확인한 견적과 실행 조건이 다릅니다. 바뀐 조건으로 estimate를 다시 호출하세요.')
                 value = asdict(service.normalize_limits(value)) if key == 'limits' else service.normalize_conditions(value) if key == 'conditions' else value
                 expected = service.normalize_conditions(settings[key]) if key == 'conditions' else settings[key]
                 if value != expected:

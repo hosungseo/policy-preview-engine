@@ -79,7 +79,7 @@ def render_prompt(key: str, arguments: dict, available: set[str]) -> tuple[str, 
         attach.append(f"pp://examples/{values['example']}")
         if "try_example" not in available:
             attach.append("pp://examples/result-summary")
-    elif key == "cost_first":
+    elif key in {"cost_first", "review_first"}:
         values["max_cost_usd"] = _cap_text(arguments.get("max_cost_usd"))
         pasted = [mcp_copy.PASTED_POLICY, "```text", str(arguments.get("policy_text") or "").strip(), "```"]
     elif key == "read_result":

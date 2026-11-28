@@ -99,6 +99,7 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
     norm_conditions = normalize_conditions(conditions)
     decision_sample = normalize_decision_sample(decision_sample)
     decision = numbers.plan(policy_text, sample, decision_sample, credentials or Credentials.from_env())
+    decision["estimated_cost_usd"]["mid"] = round((decision["estimated_cost_usd"]["low"] + decision["estimated_cost_usd"]["high"]) / 2.5, 4)
     baseline = normalize_baseline(policy_text, baseline)
     # Budget all reaction prompts and an upper bound for grouping, outreach and QA.
     input_tokens = sample * (len(policy_text) + 1200) + sample * 1400 + 16000
@@ -126,15 +127,20 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
             "baseline": baseline or {"available": False, "notice": "동일 문항 과거 공개 기준선 없음"},
             "stages": {"distribution": decision,
                        "reasons": {"n": sample, "model": "mock" if mock else MODEL,
-                                   "estimated_cost_usd": {"low": round(usd * .5, 4), "high": round(usd * 2, 4)}}},
+                                   "estimated_cost_usd": {"low": round(usd * .5, 4), "mid": round(usd, 4), "high": round(usd * 2, 4)}}},
             "missing_people": visit_shared.missing_people(policy_text),
-            "estimated_cost_usd": {"low": round(usd * .5 + decision["estimated_cost_usd"]["low"], 4), "high": round(usd * 2 + decision["estimated_cost_usd"]["high"], 4)},
+            "estimated_cost_usd": {"low": round(usd * .5 + decision["estimated_cost_usd"]["low"], 4), "mid": round(usd + decision["estimated_cost_usd"]["mid"], 4), "high": round(usd * 2 + decision["estimated_cost_usd"]["high"], 4)},
             "estimated_seconds": {"low": seconds, "high": seconds * 3},
             "assumptions": {"input_usd_per_million": 1, "output_usd_per_million": 5,
                             "input_tokens": input_tokens, "output_tokens": output_tokens, "workers": min(8, limits.max_concurrency)},
             "warnings": [public_rules.WARNING],
             "budget_notice": "계획용 추정이며 청구액·완료 시간을 보장하지 않습니다. 재시도·문안 길이에 따라 늘어납니다. "
                       "분포 판단과 이유 수집 비용을 분리했으며 선택적 Jev 명료성 점검 비용은 포함하지 않습니다."})
+
+
+def review_policy(version, lenses, limits):
+    from . import review_lenses
+    return review_lenses.run(version, lenses, limits)
 
 
 def _api_transport(credentials: Credentials):

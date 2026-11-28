@@ -1,4 +1,4 @@
-"""Single-process, in-memory jobs. Restarting the server loses run IDs and results."""
+"""Ephemeral run handles with persistent local EGM case artifacts."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -10,11 +10,12 @@ from time import monotonic
 from . import run_progress, summary_card
 from .run_experience import RunExperience
 from .run_plans import Plans
+from .review_experience import ReviewExperience
 
 from . import public_rules, service, mcp_setup
 
 
-class Jobs(RunExperience):
+class Jobs(ReviewExperience, RunExperience):
     def __init__(self):
         self._runs: dict[str, dict] = {}
         self._lock = Lock()
@@ -64,14 +65,21 @@ class Jobs(RunExperience):
     def get(self, run_id: str, view="full") -> dict:
         if view not in {"summary", "full"}:
             raise service.RequestError("view는 summary 또는 full이어야 합니다.")
+        if run_id.startswith("cs_"):
+            return self.get_artifact(run_id)
         with self._lock:
             if run_id not in self._runs:
                 if run_id in self._plans.items:
                     raise mcp_setup.SetupError("plan_id_as_run_id")
-                raise KeyError("작업을 찾을 수 없습니다. ID가 다르거나 서버 재시작으로 사라졌을 수 있습니다. 저장본을 확인하거나 다시 견적을 내세요.")
+                raise mcp_setup.SetupError("run_not_found")
             state = deepcopy(self._runs[run_id])
             started_at = self._started_at.get(run_id)
         state = run_progress.snapshot(state, started_at)
+        if state.get("kind") == "review":
+            if state["status"] == "completed":
+                state["result"] = self.get_artifact(state["result"]["id"])["result"]
+                state["summary"] = state["result"]["summary"]
+            return state
         if state["status"] == "completed":
             state["save_notice"] = summary_card.SAVE_NOTICE.format(run_id=run_id)
         return summary_card.response(state) if view == "summary" else state

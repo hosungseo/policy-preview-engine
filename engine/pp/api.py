@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import public_rules, safety_gate, service
+from . import public_rules, safety_gate, service, mcp_setup
 from .jobs import Jobs
 
 
@@ -90,9 +90,11 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
 
     @app.get("/runs/{run_id}")
     def get(run_id: str):
+        if run_id.startswith("cs_"):
+            raise HTTPException(404, "Unknown run id")
         try:
             return jobs.get(run_id)
-        except KeyError:
+        except (KeyError, mcp_setup.SetupError):
             raise HTTPException(404, "Unknown run id; runs are lost on restart") from None
 
     @app.post("/slice-results")

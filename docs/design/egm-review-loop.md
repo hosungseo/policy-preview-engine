@@ -1670,7 +1670,9 @@ AI 검토 의견입니다. 사람 검토자가 아니며, 지적이 없다고 �
 | `test_mcp_onboarding.py`의 `check_setup` 검사 | `ready_by_kind`가 더해짐 | 기존 `ready`·`problems`는 그대로 두고 새 칸만 더함 |
 | `test_numbers_copy.py:148-150`·`:339-341` | `proven_effect` 규칙을 더하면 규칙마다 나쁜 예시가 필요하고 `docs/numbers-copy.md`에 규칙 이름이 있어야 함 | 나쁜 예시와 문서 줄을 함께 더함 |
 | `test_first_use_fixes.py:17-36` | 검토 예시를 `archived_examples.EXAMPLES`에 넣으면 모양이 달라 실패 | 별도 목록 `REVIEW_EXAMPLES`(4장) |
+| `test_numbers_copy.py:test_numbers_reach_the_assistant_through_mcp_unchanged`(P1 구현 중 발견) | 무료 예시의 기존 숫자 카드 뒤에 검토 예시가 붙음 | 기존 카드 전문이 그대로 유지되는지와 별도 `review_example`의 문구가 붙는지를 함께 검사 |
 | `test_public_interfaces.py`의 HTTP 404 | `Jobs.get`이 KeyError 대신 `SetupError("run_not_found")`를 냄 | `api.py`가 둘 다 404로(13장) |
+| `test_result_experience.py:test_restart_and_invalid_view_are_actionable`(P1 구현 중 발견) | 찾기 실패가 더 이상 맨 `KeyError`가 아님 | `SetupError`의 `run_not_found` 코드와 재시작 안내를 함께 검사 |
 
 `test_numbers.py:128-129`(단계 합계 검사)는 깨지지 않으며, `mid`에도 같은 합계 검사를 더합니다. P1 첫날 `grep -rn "다음 단계\|run_not_found\|STAGES" engine/tests`로 이 표를 다시 확인하고, 더 나오면 같은 표에 더합니다.
 

@@ -501,6 +501,8 @@ class Forbidden:
 
 _PCT = r"\d+(?:\.\d+)?\s*%"
 FORBIDDEN: tuple[Forbidden, ...] = (
+    Forbidden("proven_effect", re.compile(r"효과가?\s*(?:입증|증명)|이해도가?\s*\d+(?:\.\d+)?\s*%\s*높아|시민이\s*더\s*잘\s*이해"),
+              "AI 검토 의견을 실제 효과로 쓸 수 없습니다.", "고친 문안은 실제 시민에게 확인해야 합니다"),
     Forbidden("survey", re.compile(r"국민\s*여론|(?<![가-힣])민심|(?<![가-힣])민의(?=$|[은는이가를을도,.\s])|(?:설문|여론\s*조사|조사)\s*결과|응답자|응답률"),
               "실제 사람에게 물은 조사가 아닙니다.", "합성 인물 모의 응답, 모의 패널 기준"),
     Forbidden("definite", re.compile(r"나타났|조사됐|조사되었|드러났|확인됐|확인되었"),

@@ -181,3 +181,55 @@ def response(state: dict) -> dict:
         data.update({k: state['result'][k] for k in ('mode', 'result_label', 'trial_notice') if k in state['result']})
         data['save_notice'] = SAVE_NOTICE.format(run_id=state['id'])
     return data
+def review_response(data, index=None):
+    """Small, numbers-first EGM card. The full artifacts remain available locally."""
+    from . import mcp_copy, mcp_setup
+    data = dict(data)
+    schema = data.get("schema")
+    mock = data.get("mode", (index or {}).get("mode", "mock")) == "mock"
+    head = [mcp_setup.TRIAL_NOTICE] if mock else []
+    following = mcp_copy.REVIEW_NEXT["continue"]
+    if data.get("plan_id"):
+        cost = data["estimated_cost_usd"]
+        head += ["비용 견적이며 검토 결과가 아닙니다.",
+                 f"예상 {cost['mid'] * 1600:.0f}원 · 예약 {cost['high'] * 1600:.0f}원",
+                 "보내는 곳: " + " · ".join(data["destinations"]),
+                 f"보내기 전 가린 항목 {sum(data['masked'].values())}개", mcp_copy.REVIEW_LEGAL_NOTICE]
+        following = mcp_copy.REVIEW_NEXT["estimate"]
+    elif schema == "pp.review/1":
+        counts = data["counts"]
+        head += [mcp_copy.REVIEW_NOTICE,
+                 f"검토 숫자: 막아야 할 것 {counts['block']}건 · 고치면 좋은 것 {counts['fix']}건 · 있으면 좋은 것 {counts['nice']}건",
+                 f"인용이 원문과 달라 뺀 지적 {data['dropped']['quote_mismatch']}건 · 겹친 지적 {data['merged']}건 합침",
+                 f"보내기 전 가린 항목 {sum(data['masked'].values())}개"]
+        if data["status"] == "incomplete" or data["scope"] == "partial":
+            following = mcp_copy.REVIEW_NEXT["incomplete"]
+        elif index and index["state"]["stop"] == "may_stop" and index["state"]["latest_version"] == data["version_id"]:
+            following = mcp_copy.REVIEW_NEXT["stop"]
+        for finding in data["findings"]:
+            if sum(len(line) + 1 for line in head) > 2300 and finding["severity"] != "block":
+                break
+            head.append(f"{finding['number']}. {finding['problem']} ({finding['fix_status']})")
+        if not counts["block"]:
+            head.append("막아야 할 것 0건은 이 검토자들이 찾지 못했다는 뜻입니다.")
+        head += ["지적 건수는 AI 검토자의 의견 수이며, 문안이 나아졌다는 측정이 아닙니다.", mcp_copy.REVIEW_CITIZEN_CHECK]
+    elif schema in {"pp.version/1", "pp.intent/1"}:
+        intent = data.get("intent", data)
+        if "open_blocks" in intent:
+            head += [f"취지 확인: 막아야 할 것 {intent['open_blocks']}건 · 해제 {intent['released_blocks']}건",
+                     intent["notice"]]
+            following = mcp_copy.REVIEW_NEXT["blocked" if intent["open_blocks"] else "version"]
+        else:
+            head += [f"판 {data['ordinal']} · 줄 {len(data['lines'])}개"]
+    elif schema == "pp.case/1":
+        head += [f"판 {len(data['versions'])}개 · 검토 {len(data['reviews'])}회 · 결정 {len(data['decisions'])}건"]
+        if data["state"]["stop"] == "may_stop":
+            following = mcp_copy.REVIEW_NEXT["stop"]
+    elif data.get("saved"):
+        head += [f"저장 파일 {len(data['paths'])}개 · 실제 사람 확인 전"]
+        following = mcp_copy.REVIEW_NEXT["saved"]
+    if mock:
+        head.append("비용 0원(체험 — 장부에 적지 않음)")
+    head.append(following)
+    data["summary"] = dict(text="\n".join(head), trial_notice=mcp_setup.TRIAL_NOTICE if mock else None)
+    return data

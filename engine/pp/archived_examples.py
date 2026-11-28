@@ -11,6 +11,18 @@ from . import attribution, public_rules, visit_shared
 EXAMPLES = ("subway-free-ride", "judge-attendance", "life-safety-decree", "rural-basic-income")
 LABEL = "공개 예시 · 보관 결과"
 NOTICE = "공개 예시의 보관 결과입니다. 지금 새로 분석한 결과가 아니며, 열람 비용은 0원입니다."
+REVIEW_EXAMPLES = ({
+    "id": "fictional-notice-review", "hand_authored": True, "approval_status": "pending_owner",
+    "text_status": "fictional", "cost_usd": 0, "external_calls": 0,
+    "original": "가상 공고: 신청서는 창구에 제출하여 주시기 바랍니다.",
+    "revised": "가상 공고: 신청서는 창구에 제출해 주세요.",
+    "findings": [{"severity": "fix", "problem": "신청 행동을 짧게 씁니다."}],
+    "intent": {"open_blocks": 0, "notice": "값과 표지만 대조했습니다. 정책 내용이 같다는 보증은 아닙니다."},
+    "text": "사람이 미리 써 둔 검토 예시 초안(가상 공고, 오너 승인 대기)입니다.\n"
+            "고치면 좋은 것 1건 · 취지 확인 막아야 할 것 0건 · 비용 0원 · 외부 전송 0회\n"
+            "가상 공고: '제출하여 주시기 바랍니다'를 '제출해 주세요'로 고칩니다.\n"
+            "다음 할 일: 내 문안 검토받기를 고르고 공개·가상 문안만 넣으세요.",
+},)
 
 
 # Editorial interview prompts derived from the archived issues, not archive quotes.

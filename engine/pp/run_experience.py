@@ -11,11 +11,22 @@ class RunExperience:
         state["id"] = uuid4().hex
         with self._lock:
             self._runs[state["id"]] = state
-        return self.get(state["id"], view="summary")
+        result = self.get(state["id"], view="summary")
+        result["review_example"] = deepcopy(state["review_example"])
+        result["summary"]["text"] += "\n" + state["review_example"]["text"]
+        return result
 
-    def estimate(self, policy_text, sample=service.DEFAULT_SAMPLE, seed=42, i_confirm_public=False, limits=None, conditions=None, decision_sample=None, baseline=None):
+    def estimate(self, policy_text=None, sample=None, seed=None, i_confirm_public=None, limits=None, conditions=None, decision_sample=None, baseline=None, *, kind="ask", from_id=None, public_check=None, lenses=None):
+        if kind != "ask":
+            if any(v is not None for v in (sample, seed, i_confirm_public, conditions, decision_sample, baseline)):
+                raise mcp_setup.SetupError("input_rejected")
+            return self.estimate_review(policy_text, kind=kind, from_id=from_id, public_check=public_check, lenses=lenses, limits=limits)
+        if any(v is not None for v in (from_id, public_check, lenses)):
+            raise mcp_setup.SetupError("input_rejected")
+        if policy_text is None:
+            raise mcp_setup.SetupError("missing_policy_text")
         with self._lock:
-            return self._plans.estimate(policy_text, sample, seed, i_confirm_public, limits, conditions, decision_sample, baseline)
+            return self._plans.estimate(policy_text, service.DEFAULT_SAMPLE if sample is None else sample, 42 if seed is None else seed, False if i_confirm_public is None else i_confirm_public, limits, conditions, decision_sample, baseline)
 
     def start_planned(self, policy_text=None, sample=None, seed=None, i_confirm_public=None, limits=None, plan_id=None, conditions=None, decision_sample=None, baseline=None):
         credentials = service.Credentials.from_env()
@@ -31,6 +42,8 @@ class RunExperience:
                 state = self._runs[previous]
                 return public_rules.envelope({"id": previous, "status": state["status"],
                     "plan_id": plan_id, "message": "이미 시작한 계획입니다. get_run으로 같은 작업을 조회하세요."})
+            if settings.get("kind") == "review":
+                return self.start_review(plan_id, settings)
             mcp_setup.preflight(credentials)
             # Reserve and bind atomically; _run waits for this lock before updating state.
             run_id = uuid4().hex
@@ -50,5 +63,7 @@ class RunExperience:
             self._runs[run_id]["stage"] = stage
 
     def save_review(self, run_id, path=None):
+        if run_id.startswith("cs_"):
+            return review_export.save_case(run_id, path)
         return review_export.save(self.get(run_id), path)
 

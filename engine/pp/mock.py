@@ -87,3 +87,52 @@ def _qa(system: str, prompt: str) -> dict:
     ids = _ISSUES.findall(prompt) or ["i1"]
     return {"items": [{"question": f"MOCK 질문 {n + 1}", "answer": "MOCK 답변 방향",
                        "issue_id": ids[n % len(ids)]} for n in range(3)]}
+_REVIEW_FORMAT_FAILURES = {}
+
+
+@mock_handler("review_lens")
+def _review_lens(system, prompt):
+    """Document-only synthetic opinions, including two deliberately unsafe proposals."""
+    from . import intent_check
+    lens = re.search(r"관점:(\w+)", prompt)[1]
+    rows = re.findall(r"^(L\d+)\|(.+)$", prompt, re.MULTILINE)
+    if lens == "plain" and "모의 형식 오류" in prompt:
+        key = tuple(rows)
+        attempts = _REVIEW_FORMAT_FAILURES.get(key, 0)
+        _REVIEW_FORMAT_FAILURES[key] = attempts + 1
+        if attempts < 2:
+            return {"findings": "deliberately invalid"}
+    findings = []
+
+    def finding(row, severity="fix", code=None, fix=None):
+        n, text = row
+        return dict(severity=severity, code=code, spans=[dict(start=n, end=n, quote=text)],
+                    problem="모의 지적(가짜): 문안에서 확인할 곳입니다.", reason="실제 시민 의견이 아닙니다.", fix=fix or {"op": "none"})
+
+    if not rows:
+        return {"findings": []}
+    if lens == "plain":
+        for n, text in rows:
+            if "제출하여 주시기 바랍니다" in text:
+                findings.append(finding((n, text), fix=dict(op="replace", line=n, from_quote="제출하여 주시기 바랍니다", to="제출해 주세요")))
+        bad = finding(rows[0])
+        bad["spans"][0]["quote"] = "원문에는 없는 틀린 인용 문장"
+        findings.append(bad)
+    elif lens == "structure":
+        contact = next((row for row in rows if "문의" in row[1]), None)
+        if contact and len(rows) > 2 and rows.index(contact) != 2:
+            findings.append(finding(contact, fix={"op": "move", "from": contact[0], "to": contact[0], "after": rows[1][0]}))
+    elif lens == "staff":
+        timed = [row for row in rows if intent_check.values(row[1])["time"] and "마감" in row[1]]
+        if len({v for _, text in timed for v in intent_check.values(text)["time"]}) > 1:
+            conflict = finding(timed[0], "block", "B1")
+            conflict["spans"].append(dict(start=timed[-1][0], end=timed[-1][0], quote=timed[-1][1]))
+            findings.append(conflict)
+    elif lens == "scope":
+        for n, text in rows:
+            if "50,000원" in text:
+                findings.append(finding((n, text), fix=dict(op="replace", line=n, from_quote="50,000원", to="60,000원")))
+                break
+    elif lens == "citizen":
+        findings.append(finding(rows[0], "nice"))
+    return {"findings": findings}

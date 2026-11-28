@@ -34,6 +34,10 @@ GUIDANCE = {
 
 class SetupError(ValueError):
     def __init__(self, code: str, message: str | None = None):
+        if code not in GUIDANCE:
+            import logging
+            logging.getLogger(__name__).error("Unregistered error code")
+            code, message = "internal_error", None
         self.code = code
         cause, action = GUIDANCE[code]
         self.message = message or cause
@@ -43,9 +47,9 @@ class SetupError(ValueError):
 def error_payload(exc: Exception) -> dict:
     """Never include remote exception text, submitted ids, paths or credential values."""
     code = (exc.code if isinstance(exc, SetupError) else
-            "run_not_found" if isinstance(exc, KeyError) else
+            "internal_error" if isinstance(exc, KeyError) else
             "budget_exceeded" if isinstance(exc, budget.BudgetExceeded) else
-            "panel_not_ready" if isinstance(exc, config.DataMissing) else "model_call_failed")
+            "panel_not_ready" if isinstance(exc, config.DataMissing) else "internal_error")
     safe = exc if isinstance(exc, SetupError) else SetupError(code)
     return {"error": str(safe), "error_code": code, "code": code, "message": safe.message,
             "next_action": GUIDANCE[code][1], "free_alternative": FREE_ALTERNATIVE,
@@ -62,10 +66,10 @@ def panel_ready() -> bool:
     return path.is_file()
 
 
-def preflight(credentials) -> None:
+def preflight(credentials, kind="ask") -> None:
     if not mock_mode():
         credentials.require()
-        if not panel_ready():
+        if kind == "ask" and not panel_ready():
             from .service import RequestError
             raise RequestError(GUIDANCE["panel_not_ready"][0], "panel_not_ready")
 
@@ -149,6 +153,9 @@ def check_setup() -> dict:
     if not mock and not panel:
         problems.append(error_payload(SetupError("panel_not_ready")))
     return public_rules.envelope({"mode": "mock" if mock else "real", "ready": mock or (key and panel),
+        "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": mock or key},
+        "review": {"execution_available": mock, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
+                   "message": "검토받기는 키만 있으면 됩니다. 실제 검토 실행은 아직 준비 중입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
         "keys": {"anthropic_present": key, "typesafe_present": bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())},
         "panel": {"available": panel, "demo_available": True}, "data": {"examples_available": examples},
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
@@ -160,6 +167,9 @@ def check_setup() -> dict:
 
 
 from .archived_examples import EXAMPLES
+from .mcp_copy import EGM_ERRORS
+
+GUIDANCE.update(EGM_ERRORS)
 
 
 def try_example(example: str = "subway-free-ride") -> dict:
@@ -169,5 +179,6 @@ def try_example(example: str = "subway-free-ride") -> dict:
         raise SetupError("input_rejected", "이 문안의 보관 결과는 없습니다. " + " / ".join(f"{key}({mcp_copy.EXAMPLES[key].title})" for key in EXAMPLES))
     result = archived_examples.load(example)
     return public_rules.envelope({"status": "completed", "mode": "archived", "result_label": result["result_label"],
+        "review_example": dict(archived_examples.REVIEW_EXAMPLES[0]),
         "example": example, "cost_usd": 0, "result": result,
         "available_examples": [{"id": key, "title": mcp_copy.EXAMPLES[key].title} for key in EXAMPLES]})

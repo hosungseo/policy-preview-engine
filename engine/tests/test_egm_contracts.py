@@ -176,3 +176,27 @@ def test_context_boundary_and_independent_fixes_are_not_merged():
     b["fix"].update(from_quote="17:30", to="18:00")
     assert not review_lenses._same_target(a, b)
     assert review_lenses.fix_status(a["fix"], [dict(n="L001", text=masked.split("|", 1)[1])]) == "policy_change"
+
+
+@pytest.mark.parametrize("same_quote,expected", [(True, 1), (False, 2)])
+def test_merging_requires_same_quote_when_there_is_no_block_code(offline_env, monkeypatch, same_quote, expected):
+    from pp import llm, mock  # noqa: F401 (register shipped handlers first)
+    text = "신청서는 창구에 제출하여 주시기 바랍니다."
+    finding = dict(severity="fix", code=None, spans=[dict(start="L001", end="L001", quote=text)],
+                   problem="모의 지적입니다.", reason="창구 안내입니다.",
+                   fix=dict(op="replace", line="L001", from_quote="제출하여 주시기 바랍니다", to="제출해 주세요"))
+
+    def handler(system, prompt):
+        if "관점:citizen" in prompt:
+            return {"findings": [deepcopy(finding)]}
+        if "관점:plain" in prompt:
+            other = deepcopy(finding)
+            if not same_quote:
+                other["spans"][0]["quote"] = "창구에 제출하여"
+            return {"findings": [other]}
+        return {"findings": []}
+
+    monkeypatch.setitem(llm.MOCK, "review_lens", handler)
+    result = review_lenses.run(dict(lines=lines.split(text)), list(review_lenses.LENSES), service.normalize_limits())
+    assert len(result["findings"]) == expected
+    assert result["merged"] == 2 - expected

@@ -16,12 +16,47 @@ from dataclasses import dataclass
 from .public_rules import NOTICE
 
 SERVER_NAME = "policy-preview"
+REVIEW_NOTICE = "AI 검토 의견입니다. 사람 검토자가 아니며, 지적이 없다고 문안이 맞다는 뜻은 아닙니다. 실제 시민 의견이 아닙니다."
+REVIEW_LEGAL_NOTICE = "법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."
+REVIEW_CITIZEN_CHECK = "고친 곳을 실제 시민 몇 명에게 휴대폰으로 찾아보게 하세요."
+REVIEW_NEXT = {
+    "continue": '다음 할 일: 받을 번호를 고르거나 직접 고친 문안을 붙여 넣으세요(무료).',
+    "estimate": '다음 할 일: 이 견적으로 검토해 달라고 말하세요. 유료 실행은 비용 동의 후 시작합니다.',
+    "blocked": '다음 할 일: 바뀐 값을 되돌리거나 사용자의 확인 이유를 알려 주세요. 번호를 빼고 다시 고치려면 앞서 만든 판 번호를 알려 주세요.',
+    "version": '다음 할 일: "수정안 검토받아 줘"라고 말하면 비용부터 보여 드립니다.',
+    "stop": '다음 할 일: 여기서 멈춰도 됩니다. "저장해 줘"라고 말하세요.',
+    "incomplete": '다음 할 일: 이 판 전체를 다섯 관점으로 다시 검토받으세요. 이번 지적도 받거나 반박할 수 있습니다.',
+    "saved": '다음 할 일: 실제 시민 몇 명에게 고친 곳을 휴대폰으로 찾아보게 한 뒤 현장에서 들은 내용을 기록하세요.',
+}
+EGM_ERRORS = {
+    "estimate_over_cap": ("상한 견적이 이번 비용 한도를 넘습니다.", "한도를 확인하고 다시 견적을 내세요."),
+    "internal_error": ("엔진 내부 오류입니다.", "같은 요청을 다시 해 보고 계속되면 오류 번호를 알려 주세요."),
+    "missing_policy_text": ("문안이 없습니다.", "공개·가상 문안 또는 판 번호를 넣으세요."),
+    "invalid_kind": ("지원하지 않는 실행 종류입니다.", "미리 묻기 또는 검토받기를 고르세요."),
+    "wrong_id_kind": ("번호 종류가 이 칸과 다릅니다.", "검토 번호는 고치기에, 판 번호는 취지 확인과 견적에 넣으세요."),
+    "case_not_found": ("다듬기 기록을 찾지 못했습니다.", "저장한 건 번호와 자료 폴더를 확인하세요."),
+    "mock_case_mismatch": ("기록과 현재 실행 모드가 다릅니다.", "같은 모드로 다시 연결하거나 새 문안으로 시작하세요."),
+    "public_check_required": ("공개 확인이 필요합니다.", "공개·가상 여부와 미발표 결정 없음·개인정보 없음을 사용자에게 확인하세요."),
+    "intent_blocked": ("취지 확인에서 열린 막아야 할 것이 있습니다.", "값을 되돌리거나 허용된 확인 이유를 남기세요."),
+    "review_limit": ("이 판 또는 건의 검토 횟수 상한에 닿았습니다.", "남은 지적을 기록에 남기고 저장하세요."),
+    "version_limit": ("이 건의 판 수 상한에 닿았습니다.", "남은 지적을 기록에 남기고 저장하세요."),
+    "release_rejected": ("해제 종류 또는 이유가 맞지 않습니다.", "허용된 종류와 사용자가 말한 이유를 5~300자로 넣으세요."),
+    "decision_rejected": ("받기 또는 반박 기록을 만들 수 없습니다.", "검토 번호·지적 번호·반박 이유를 확인하세요."),
+    "case_cap_reached": ("이번 건의 비용 상한에 닿았습니다.", "남은 지적을 저장하세요."),
+    "monthly_cap_reached": ("이번 달 비용 상한에 닿았습니다.", "남은 지적을 저장하고 다음 달에 이어 가세요."),
+    "ledger_unavailable": ("비용 장부를 사용할 수 없습니다.", "설치 담당자에게 장부 점검을 부탁하세요."),
+    "feature_disabled": ("이 기능의 실행이 아직 열리지 않았습니다.", "0원 체험 설정에서 검토 흐름을 확인하세요."),
+    "law_check_limit": ("근거 대조 횟수 상한에 닿았습니다.", "남은 지적을 저장하세요."),
+    "law_mcp_unavailable": ("법령 조회에 연결하지 못했습니다.", "연결 상태를 확인한 뒤 다시 견적을 내세요."),
+    "unsupported_provider": ("이 단계에서 허용하지 않는 제공자입니다.", "설치 담당자에게 제공자 설정을 확인하세요."),
+    "decision_model_missing": ("판단 모델 키가 없습니다.", "설치 담당자에게 판단 모델 연결을 부탁하세요."),
+}
 
 # The server's first message to the AI: what this is, what people say, what to never do. Three lines.
 INSTRUCTIONS = "\n".join([
     "백번 미리 묻다는 공개·가상 정책 문안을 받아 실제로 누구를 찾아가 무엇을 물을지 정하도록 돕습니다. "
     "합성 인물(실제 사람 아님)의 모의 응답을 AI로 추정할 뿐 여론조사가 아닙니다.",
-    "사용자는 \"무료 예시 보여 줘\", \"이 문안 비용부터 알려 줘\", \"결과 읽고 누구부터 만날지 정리해 줘\", \"60대만 보면?\"처럼 말하면 됩니다. "
+    "사용자는 \"무료 예시 보여 줘\", \"이 문안 비용부터 알려 줘\", \"이 공고문 검토받아 줘\", \"결과 읽고 누구부터 만날지 정리해 줘\", \"60대만 보면?\"처럼 말하면 됩니다. 검토 요청일 때만 검토받기를 고르고 뜻이 불분명하면 먼저 물으세요. "
     "처음 묻는 사람에게는 `check_setup`으로 현재 모드를 한 줄로 알려 주세요. 처음 쓰는 사람에게는 '무료 예시 보기'부터 권하세요(사용법 한 장: `pp://guide/start`).",
     "돈이 드는 `start_run` 전에는 `estimate`로 예상 비용을 보여 주고 동의를 받으세요. "
     "반응 결과에만 고지 한 줄을 붙이고, 0원 체험은 도구 결과의 `trial_notice` 문장(요약에서는 `summary.trial_notice`)을 그대로 답변 첫 줄에 쓰세요. 실제 여론이 아니라는 고지를 생략하거나 끝으로 미루지 마세요. "
@@ -74,13 +109,13 @@ TOOLS: dict[str, ToolCopy] = {
             "실행 상황(대기 `queued`·진행 중 `running`·완료 `completed`·실패 `failed`)을 알려 주고, 끝나면 결과를 돌려줍니다. "
             "반응 결과는 고지 한 줄, 0원 체험은 `trial_notice` 문장(요약에서는 `summary.trial_notice`)을 그대로 첫 줄에 쓰세요. `who_to_ask`(누구에게 무엇을 물을지)와 "
             "`missing_perspectives`(명단에 없는 사람)부터 정리하세요. 숫자가 있으면 `overall`·`by_group` 값을 고치지 말고 옮기세요. "
-            "프로그램을 다시 켜면 결과가 사라집니다."),
+            "미리 묻기 실행 번호는 다시 켜면 사라집니다. 검토받기의 건·판·검토 번호는 기록에서 다시 읽습니다."),
         when_arg=(("view", (
             "실행 상황(대기 `queued`·진행 중 `running`·완료 `completed`·실패 `failed`)을 알려 주고, 끝나면 한 장 요약을 돌려줍니다. "
             "`id`는 `start_run`이 돌려준 실행 번호입니다. `estimate`의 `plan_id`는 견적 번호이며 여기에 넣지 마세요. 기본은 요약이며, 사용자가 자세한 기록을 원할 때만 `view=\"full\"`을 쓰세요. "
             "반응 결과는 고지 한 줄, 0원 체험은 `trial_notice` 문장(요약에서는 `summary.trial_notice`)을 그대로 첫 줄에 쓰세요. "
             "요약 맨 위의 숫자 줄과 집단 표는 고치지 말고 그대로 보여 주세요. "
-            "완료 결과를 처음 보여 준 뒤 파일로 저장할지 한 번만 물어보세요. 프로그램을 다시 켜면 결과가 사라지므로 `save_review`로 저장하세요.")),),
+            "완료 결과를 처음 보여 준 뒤 파일로 저장할지 한 번만 물어보세요. 미리 묻기 실행 번호는 다시 켜면 사라지므로 `save_review`로 저장하세요. 검토받기의 건·판·검토 번호는 기록에서 다시 읽습니다.")),),
     ),
     # Prepared for the free-trial work package; applied when a tool with this name is registered.
     "try_example": ToolCopy(
@@ -144,7 +179,7 @@ ARGS: dict[str, ArgCopy] = {
     "limits": ArgCopy("비용 상한", (
         "이번 실행의 안전장치입니다. 보통은 `{\"max_cost_usd\": 2}`처럼 달러 상한만 넣습니다(기본 10달러). "
         "그 밖에 `max_calls`·`max_output_tokens`·`max_retries`·`max_concurrency`를 쓸 수 있습니다.")),
-    "id": ArgCopy("실행 번호", "`start_run` 또는 `try_example`이 돌려준 실행 번호(`run id`) `id`입니다. `estimate`의 `plan_id`는 견적 번호(`plan id`)이므로 넣지 마세요. 프로그램을 다시 켜면 이 번호로 찾을 수 없습니다."),
+    "id": ArgCopy("실행·기록 번호", "`start_run` 또는 `try_example`이 돌려준 실행 번호(`run id`) `id`입니다. `estimate`의 `plan_id`는 견적 번호(`plan id`)이므로 넣지 마세요. 실행 번호는 다시 켜면 사라집니다. 검토받기의 건·판·검토 번호는 기록에서 다시 읽습니다."),
     "filters": ArgCopy("다시 자를 조건", (
         "`age_min`, `age_max`, `age_band`, `region`, `province`, `sex`, `stance`, `panel` 조건입니다. "
         "예: `{\"age_band\": \"60대\"}`. "
@@ -521,7 +556,7 @@ GUIDE_START = f"""# 백번 미리 묻다: 처음 쓰는 법
 ## 꼭 알아 둘 것
 - 발표 전 문안과 개인정보는 넣지 마세요.
 - 실제 개인을 가리키는 문안과 선거 관련 문안은 다루지 않습니다.
-- 프로그램을 끄면 결과가 사라집니다. 필요한 결과는 "파일로 저장해 줘"라고 말하세요.
+- 미리 묻기는 프로그램을 끄면 결과가 사라집니다. 필요한 결과는 "파일로 저장해 줘"라고 말하세요. 검토받기 기록은 내 컴퓨터에 남습니다.
 """
 
 
@@ -586,3 +621,37 @@ def result_summary_markdown() -> str:
     lines += ["", "출처: [기존 공개 예시 실행 기록](" + result['archive']['url'] + ")",
               "합성 인물 자료의 출처와 이용 조건은 [원본 출처 안내](" + result['attribution']['details'] + ")에 있습니다."]
     return '\n'.join(lines) + '\n'
+
+
+TOOLS.update({
+    "apply_fixes": ToolCopy("고칠 문구 적용(무료)", "검토 번호와 받을 지적 번호를 넣어 문안을 고칩니다. `ready_all`은 자동 적용 가능한 것만 받습니다. 직접 고친 글은 공개 확인을 다시 받으세요. 외부 연결과 비용은 없습니다."),
+    "check_intent": ToolCopy("취지 확인·해제(무료)", "원문과 수정안의 줄과 값을 기계로 대조합니다. 해제 이유는 사용자의 말을 그대로 옮기세요. 외부 연결과 비용은 없습니다."),
+})
+ARGS.update({
+    "kind": ArgCopy("실행 종류", "기본 `ask`는 미리 묻기, `review`는 검토받기입니다. 근거 대조와 찬반 다시 묻기는 아직 열리지 않았습니다."),
+    "from_id": ArgCopy("기록의 판 번호", "원문 또는 수정안의 판 번호를 넣으세요. 검토 번호와 다릅니다."),
+    "public_check": ArgCopy("사용자 공개 확인", "공개·가상 여부, 미발표 결정 없음, 공무원 성명·직위 외 개인정보 없음 세 문장을 사용자에게 그대로 보여 주고 예를 받은 뒤에만 `true`로 넣으세요. 대화 맥락으로 짐작해 채우지 마세요."),
+    "lenses": ArgCopy("검토 관점", "생략하면 다섯 관점 전체입니다. 일부만 고르면 부분 검토이며 멈춤 판단에 쓰지 않습니다."),
+    "review_id": ArgCopy("검토 기록 번호", "같은 판의 검토 번호 하나 또는 목록을 넣으세요."),
+    "accept": ArgCopy("받을 지적", "지적 번호 목록 또는 `ready_all`을 넣으세요. 정책 값을 바꾸는 제안은 적용하지 않습니다."),
+    "reject": ArgCopy("반박할 지적", "지적 번호와 사용자 반박 이유를 넣으세요. 반박만 하면 새 판을 만들지 않습니다."),
+    "edited_text": ArgCopy("직접 고친 전체 문안", "공개 확인을 받은 수정안 전문입니다. 미발표 결정이나 개인정보를 넣지 마세요."),
+    "redo_from": ArgCopy("다시 고칠 배치의 판", "번호를 빼고 다시 고칠 때 앞서 만든 판 번호를 넣으세요. 원래 사람 글과 새 목록으로 다시 만듭니다. `edited_text`와 함께 넣지 마세요."),
+    "release": ArgCopy("사용자 해제 이유", "항목 번호, 허용된 해제 종류와 사용자가 말한 이유를 넣으세요. AI가 이유를 만들지 마세요."),
+})
+for _code, (_cause, _action) in EGM_ERRORS.items():
+    if _code not in ERRORS:
+        ERRORS[_code] = ErrorCopy(_cause, _action, "무료 예시와 고치기·취지 확인은 비용이 없습니다.")
+
+PROMPTS["review_first"] = PromptCopy(
+    title="내 문안 검토받기", description="공개·가상 공고의 고칠 곳을 검토받고 취지를 대조합니다.",
+    args={"policy_text": (ARGS["policy_text"], True)},
+    steps=(Step("문안만 넣고 작성 의도·배경 설명은 넣지 마세요. " + ARGS["public_check"].description),
+           Step("검토받기는 `estimate`에 `kind=\"review\"`로 넣어 예상·예약·보내는 곳을 보여 주고 동의를 받으세요.", needs="estimate"),
+           Step("`apply_fixes`로 받을 번호를 적용하세요. 번호를 빼고 다시 고치려면 `redo_from`에 앞서 만든 판 번호를 넣으세요.", needs="apply_fixes"),
+           Step("`check_intent`의 해제 이유는 사용자의 말을 그대로 옮기세요.", needs="check_intent"),
+           Step(REVIEW_LEGAL_NOTICE)), next_step=REVIEW_NEXT["estimate"], notice=False)
+for _key, _prompt in list(PROMPTS.items()):
+    from dataclasses import replace as _replace
+    PROMPTS[_key] = _replace(_prompt, next_step=_prompt.next_step.replace("다음 단계:", "다음 할 일:"))
+GUIDE_START += '\n내 문안 검토받기: "이 공고문 검토받아 줘"라고 말하세요.\n' + REVIEW_LEGAL_NOTICE + '\n'
