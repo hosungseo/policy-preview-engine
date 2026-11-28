@@ -90,6 +90,18 @@ def _qa(system: str, prompt: str) -> dict:
 _REVIEW_FORMAT_FAILURES = {}
 
 
+@mock_handler('law_extract')
+def _law_extract(system, prompt):
+    from .law_mcp_stub import extract
+    return extract(prompt)
+
+
+@mock_handler('law_judge')
+def _law_judge(system, prompt):
+    from .law_mcp_stub import judge
+    return judge(prompt)
+
+
 @mock_handler("review_lens")
 def _review_lens(system, prompt):
     """Document-only synthetic opinions, including two deliberately unsafe proposals."""

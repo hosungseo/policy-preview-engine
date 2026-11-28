@@ -58,11 +58,15 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
 
 class ReviewExperience:
     def estimate_review(self, policy_text=None, *, kind="review", from_id=None, public_check=None, lenses=None, limits=None):
-        if kind in {"law_check", "reask"}:
+        if kind == 'law_check':
+            from . import law_check
+            quote, settings = law_check.estimate(policy_text, from_id=from_id, public_check=public_check, limits=limits, lenses=lenses)
+        elif kind == "reask":
             raise mcp_setup.SetupError("feature_disabled")
-        if kind != "review":
+        elif kind != "review":
             raise mcp_setup.SetupError("invalid_kind")
-        quote, settings = estimate(policy_text, from_id=from_id, public_check=public_check, lenses=lenses, limits=limits)
+        else:
+            quote, settings = estimate(policy_text, from_id=from_id, public_check=public_check, lenses=lenses, limits=limits)
         plan_id = uuid4().hex
         with self._lock:
             self._plans.items[plan_id] = dict(settings=settings, environment=environment(service.Credentials.from_env()), run_id=None, quote=quote)
@@ -72,8 +76,15 @@ class ReviewExperience:
     def start_review(self, plan_id, settings):
         # Called under Jobs._lock, then case -> ledger -> adopted run lock.
         credentials = service.Credentials.from_env()
-        mcp_setup.preflight(credentials, kind="review")
-        if settings["prompt_hash"] != prompts.review_fingerprint():
+        kind = settings['kind']
+        law = kind == 'law_check'
+        mcp_setup.preflight(credentials, kind=kind)
+        if law:
+            from . import law_check
+            law_check.enabled()
+            if settings['law_pin'] != law_check.verify_pin():
+                raise mcp_setup.SetupError('feature_disabled')
+        elif settings["prompt_hash"] != prompts.review_fingerprint():
             raise service.RequestError("검토 지시문이 바뀌었습니다. 다시 견적을 확인하세요.")
         run_id = uuid4().hex
         version_id = settings["from_id"]
@@ -83,15 +94,15 @@ class ReviewExperience:
         try:
             with case.locked(version_id) as record:
                 case.check_mode(record)
-                record.check_review(version_id)
+                (record.check_law if law else record.check_review)(version_id)
                 confirmation = record.confirmations(version_id)
                 service.validate(record.artifact(version_id, "v")["text"], i_confirm_public=confirmation["i_confirm_public"])
-                reservation = monthly.reserve("review", settings["limits"]["max_cost_usd"], case_id=record.data["id"], run_id=run_id)
+                reservation = monthly.reserve(kind, settings["limits"]["max_cost_usd"], case_id=record.data["id"], run_id=run_id)
                 if reservation:
                     self._run_locks[run_id] = reservation.handle
-                record.data["pending_runs"].append(dict(run_id=run_id, kind="review", version_id=version_id, pid=os.getpid(), at=case.now()))
+                record.data["pending_runs"].append(dict(run_id=run_id, kind=kind, version_id=version_id, pid=os.getpid(), at=case.now()))
             mock = mcp_setup.mock_mode()
-            initial = dict(id=run_id, kind="review", case_id=case.identity(version_id)[0], version_id=version_id,
+            initial = dict(id=run_id, kind=kind, case_id=case.identity(version_id)[0], version_id=version_id,
                            status="queued", mode="mock" if mock else "real", estimate=self._plans.items[plan_id]["quote"],
                            **({"trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
             initial = summary_card.review_response(initial)
@@ -115,12 +126,23 @@ class ReviewExperience:
             self._runs[run_id].update(status="running", stage="preparing")
             self._started_at[run_id] = monotonic()
         try:
-            if settings["prompt_hash"] != prompts.review_fingerprint():
+            law = settings['kind'] == 'law_check'
+            if not law and settings["prompt_hash"] != prompts.review_fingerprint():
                 raise service.RequestError("검토 지시문이 바뀌었습니다. 다시 견적을 확인하세요.")
             with run_progress.track(lambda stage: self._stage(run_id, stage)):
-                result = service.review_policy(case.load(version_id), settings["lenses"], service.normalize_limits(settings["limits"]),
-                                               reservation=reservation, credentials=credentials, public_check=settings["public_check"])
+                if law:
+                    from . import law_check
+                    if settings['law_pin'] != law_check.verify_pin():
+                        raise mcp_setup.SetupError('feature_disabled')
+                    result = law_check.policy(case.load(version_id), service.normalize_limits(settings['limits']),
+                                              reservation=reservation, credentials=credentials, public_check=settings['public_check'])
+                else:
+                    result = service.review_policy(case.load(version_id), settings["lenses"], service.normalize_limits(settings["limits"]),
+                                                   reservation=reservation, credentials=credentials, public_check=settings["public_check"])
             with self._lock, case.locked(version_id) as record:
+                if law:
+                    self._store_law(record, result, run_id, version_id)
+                    return
                 result.update(id=f"{record.data['id']}.rev{len(record.data['reviews']) + 1}", case_id=record.data["id"], version_id=version_id, run_id=run_id)
                 number = max((r["number_range"][1] for r in record.data["reviews"] if r["version_id"] == version_id), default=0)
                 start = number + 1
@@ -156,6 +178,19 @@ class ReviewExperience:
                     reservation.close()
             with self._lock:
                 self._run_locks.pop(run_id, None)
+
+    def _store_law(self, record, result, run_id, version_id):
+        result.update(id=f"{record.data['id']}.law{len(record.data['law_checks']) + 1}", case_id=record.data['id'], version_id=version_id, run_id=run_id)
+        number = max((row.get('number_range', [0, 0])[1] for row in record.data['law_checks'] if row['version_id'] == version_id), default=0)
+        start = number + 1
+        for claim in result['claims']:
+            number += 1
+            claim['number'] = f'법{number}'
+        record.data['law_checks'].append({k: result[k] for k in ('id', 'version_id', 'run_id', 'paid_calls', 'status')} | dict(number_range=[start, number]))
+        record.data['pending_runs'] = [r for r in record.data['pending_runs'] if r['run_id'] != run_id]
+        record.put(result)
+        record.update_state()
+        self._runs[run_id].update(status='completed', result=summary_card.review_response(result, record.data))
 
     def apply_fixes(self, review_id, accept=None, reject=None, edited_text=None, redo_from=None, public_check=None):
         result = fixes.apply_fixes(review_id, accept, reject, edited_text, redo_from, public_check)

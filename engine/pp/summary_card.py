@@ -189,7 +189,7 @@ def review_response(data, index=None):
     mock = data.get("mode", (index or {}).get("mode", "mock")) == "mock"
     head = [mcp_setup.TRIAL_NOTICE] if mock else []
     following = mcp_copy.REVIEW_NEXT["continue"]
-    if data.get("kind") == "review" and data.get("status") in {"queued", "running"}:
+    if data.get("kind") in {"review", "law_check"} and data.get("status") in {"queued", "running"}:
         head += [f"검토 실행 1건 · 완료 단계 {data.get('progress', {}).get('completed_stages', 0)}개"]
         following = mcp_copy.REVIEW_NEXT["poll"]
     elif data.get("plan_id"):
@@ -227,6 +227,24 @@ def review_response(data, index=None):
         if not counts["block"]:
             head.append("막아야 할 것 0건은 이 검토자들이 찾지 못했다는 뜻입니다.")
         head += ["지적 건수는 AI 검토자의 의견 수이며, 문안이 나아졌다는 측정이 아닙니다.", mcp_copy.REVIEW_CITIZEN_CHECK]
+    elif schema == 'pp.lawcheck/1':
+        from . import law_check
+        counts = data['counts']
+        head += ['근거 확인이며 법률 자문이 아닙니다.',
+                 '대조 숫자: 주장 ' + str(counts['checked']) + '건 · ' + ' · '.join(f"{label} {counts[code]}건" for code, label in law_check.LABELS.items()),
+                 f"심각도: 막아야 할 것 {data['severity_counts']['block']}건(B5) · 고치면 좋은 것 {data['severity_counts']['fix']}건 · 담당자 판단 {data['severity_counts']['staff']}건",
+                 f"법령 MCP 요청 {data['outbound']['law_mcp_calls']}회(공고 문안 0자) · 문장 모델 호출 {data['paid_calls']}회"]
+        for claim in data['claims']:
+            head += [f"{claim['number']}. {claim['label']} · " + ('기계 대조' if claim['judged_by'] == 'machine' else '해석')]
+            if claim.get('warning'):
+                head.append(claim['warning'])
+            if claim['severity'] == 'block' and claim['judged_by'] == 'interpretation':
+                head.append('해석 판정: 소관 부서 확인 필요')
+        if data.get('date_warning'):
+            head.append(data['date_warning'])
+        following = '다음 할 일: 근거 원문과 다른 값을 담당 부서와 확인하고 번호로 받으세요(예: 법2 받아 줘, 무료).'
+        if data['status'] != 'completed':
+            head.append('일부 대조를 마치지 못했습니다. 확인 필요 항목과 비용 장부를 확인하세요.')
     elif schema in {"pp.version/1", "pp.intent/1"}:
         intent = data.get("intent", data)
         if schema == 'pp.version/1' and data.get('changes'):
@@ -253,6 +271,8 @@ def review_response(data, index=None):
         head.append("비용 0원(체험 — 장부에 적지 않음)")
     if mcp_copy.REVIEW_LEGAL_NOTICE not in head:
         head.append(mcp_copy.REVIEW_LEGAL_NOTICE)
+    if schema == 'pp.lawcheck/1':
+        head.append(law_check.NOTICE)
     head.append(following)
     data["legal_notice"] = mcp_copy.REVIEW_LEGAL_NOTICE
     data["summary"] = dict(text="\n".join(head), trial_notice=mcp_setup.TRIAL_NOTICE if mock else None)

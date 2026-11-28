@@ -139,6 +139,28 @@ def contexts(data):
                             result[path(prefix, 'fix.' + field)] = dict(originals=[source])
                     for j, part in enumerate(fix.get('parts', [])):
                         result[path(prefix, f'fix.parts[{j}]')] = dict(originals=[source])
+            elif schema == 'pp.lawcheck/1':
+                roots.append(base)
+                for i, claim in enumerate(value.get('claims', [])):
+                    prefix = path(base, f'claims[{i}]')
+                    originals = [claim.get('notice_quote', '')] + [b['quote'] for b in claim.get('basis', []) if b.get('quote_verified')]
+                    for field in ('notice_quote', 'law_quote'):
+                        result[path(prefix, field)] = dict(verbatim=True)
+                    for field in ('problem', 'reason'):
+                        result[path(prefix, field)] = dict(originals=originals)
+                    for field in ('condition', 'suggested_text'):
+                        for j, _ in enumerate(claim.get(field, [])):
+                            result[path(prefix, f'{field}[{j}]')] = dict(originals=originals)
+                    for j, basis in enumerate(claim.get('basis', [])):
+                        result[path(prefix, f'basis[{j}].quote')] = dict(verbatim=bool(basis.get('quote_verified')))
+                    for j, span in enumerate(claim.get('spans', [])):
+                        result[path(prefix, f'spans[{j}].quote')] = dict(verbatim=bool(span.get('verified')))
+                    for j, split in enumerate(claim.get('split', [])):
+                        result[path(prefix, f'split[{j}].quote')] = dict(verbatim=split.get('quote') in originals)
+                    fix = claim.get('fix', {})
+                    for field in ('from_quote', 'to'):
+                        if isinstance(fix.get(field), str):
+                            result[path(prefix, 'fix.' + field)] = dict(originals=originals)
             for key, item in value.items():
                 walk(item, path(base, key))
         elif isinstance(value, list):

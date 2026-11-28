@@ -42,7 +42,7 @@ class RunExperience:
                 state = self._runs[previous]
                 return public_rules.envelope({"id": previous, "status": state["status"],
                     "plan_id": plan_id, "message": "이미 시작한 계획입니다. get_run으로 같은 작업을 조회하세요."})
-            if settings.get("kind") == "review":
+            if settings.get("kind") in {"review", "law_check"}:
                 return self.start_review(plan_id, settings)
             mcp_setup.preflight(credentials)
             # Reserve and bind atomically; _run waits for this lock before updating state.

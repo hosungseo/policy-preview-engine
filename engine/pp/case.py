@@ -114,6 +114,14 @@ class Record:
         if any(row["full_pass"] for row in reviews) or len(reviews) + len(pending) >= 3 or pending or len(full) >= 3:
             raise mcp_setup.SetupError("review_limit")
 
+    def check_law(self, version_id):
+        counted = [r for r in self.data['law_checks'] if r.get('paid_calls', 1) > 0]
+        pending = self.data['pending_runs']
+        if (any(r['version_id'] == version_id for r in counted) or
+                any(r['version_id'] == version_id for r in pending) or
+                len(counted) + sum(r['kind'] == 'law_check' for r in pending) >= 3):
+            raise mcp_setup.SetupError('law_check_limit')
+
     def update_state(self):
         latest = self.data["versions"][-1]["id"]
         lineage, current = [], latest
@@ -135,7 +143,7 @@ class Record:
         intent = self.latest_intent(latest)
         can_stop = any(r["full_pass"] for r in reviews) and not open_blocks and not (intent and intent["open_blocks"])
         self.data["remaining"] = dict(full_pass_versions=max(0, 3 - len({r["version_id"] for r in self.data["reviews"] if r["full_pass"]})),
-                                      law_checks=3, versions=10 - len(self.data["versions"]))
+                                      law_checks=max(0, 3 - sum(r.get('paid_calls', 1) > 0 for r in self.data['law_checks'])), versions=10 - len(self.data["versions"]))
         self.data["state"] = dict(latest_version=latest, stop="may_stop" if can_stop else "continue",
                                   reason="no_open_blocks" if can_stop else "review_or_resolution_needed", open_blocks=open_blocks, open_b5=open_b5)
 

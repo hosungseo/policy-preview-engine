@@ -50,6 +50,9 @@ def test_fourteen_case_fixture_replay(filename, distribution, tmp_path):
     quote, result = run(text)
     assert result['schema'] == 'pp.lawcheck/1' and result['status'] == 'completed'
     assert Counter(c['verdict'] for c in result['claims']) == distribution
+    assert all(c['kind'] in {'amount', 'deadline', 'target', 'requirement'} for c in result['claims'])
+    assert result['law_side_pin']['readme_sha256']
+    assert result['law_side_pin']['cases_sha256'] and result['law_side_pin']['prompt_version']
     assert result['outbound']['notice_chars'] == 0
     assert result['outbound']['guard_blocked'] == 0
     assert quote['recipients'] == result['recipients']

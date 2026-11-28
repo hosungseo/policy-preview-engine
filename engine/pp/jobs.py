@@ -108,7 +108,7 @@ class Jobs(ReviewExperience, RunExperience):
             state = deepcopy(self._runs[run_id])
             started_at = self._started_at.get(run_id)
         state = run_progress.snapshot(state, started_at)
-        if state.get("kind") == "review":
+        if state.get("kind") in {"review", "law_check"}:
             if state["status"] == "completed":
                 state["result"] = self.get_artifact(state["result"]["id"])["result"]
                 state["summary"] = state["result"]["summary"]

@@ -35,6 +35,16 @@ def review(mock=False):
                  payload='외부 전송 없음' if mock else '가린 문안·줄 번호·관점 지시문', optional=False)]
 
 
+def law_check(mock=False):
+    return [dict(stage=stage, provider='mock' if mock else provider,
+                 label='외부 전송 없음(0원 체험)' if mock else label,
+                 payload='외부 전송 없음' if mock else payload, optional=False)
+            for stage, provider, label, payload in (
+                ('law_extract', 'Anthropic', ANTHROPIC, '가린 공고 문안·주장 추출 지시문'),
+                ('law_judge', 'Anthropic', ANTHROPIC, '가린 주장 한 건·받은 법령 원문·기계 대조·적용 기간'),
+                ('law_mcp', '국가법령정보센터', UNKNOWN, '명시된 법령·조례명과 조문 번호·시행일·엔진 조립 인용만(공고 문안 0자)'))]
+
+
 def ask(credentials, decision):
     from . import jev, mcp_setup
     if mcp_setup.mock_mode():

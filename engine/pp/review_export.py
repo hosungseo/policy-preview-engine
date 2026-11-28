@@ -20,6 +20,10 @@ def save_case(value, path=None):
             data = dict(case=index, artifacts=artifacts, human_check="실제 사람 확인 전",
                         releases=[json.loads(line) for line in audit.read_text().splitlines()] if audit.exists() else [],
                         recipients=recipients.review(index['mode'] == 'mock'), legal_notice=mcp_copy.REVIEW_LEGAL_NOTICE)
+            for artifact in artifacts.values():
+                for recipient in artifact.get('recipients', []):
+                    if recipient not in data['recipients']:
+                        data['recipients'].append(recipient)
         try:
             data['ledger'] = monthly.status()
             data['caps'] = monthly.settings()
@@ -195,6 +199,16 @@ def presentation(data):
             for key in ('notice_quote', 'law_quote', 'suggested_text', 'source_url'):
                 if claim.get(key):
                     text.append('  ' + {'notice_quote': '공고 원문', 'law_quote': '근거 원문', 'suggested_text': '고칠 문안(예시)', 'source_url': '출처'}[key] + ': ' + _plain(claim[key]))
+        if checked.get('counts'):
+            text += [f"대조 주장 {checked['counts']['checked']}건 · 막아야 할 것 {checked['severity_counts']['block']}건 · 고치면 좋은 것 {checked['severity_counts']['fix']}건 · 담당자 판단 {checked['severity_counts']['staff']}건",
+                     f"법령 MCP 요청 {checked['outbound']['law_mcp_calls']}회(공고 문안 0자)", checked['notice']]
+            if checked.get('date_warning'):
+                text.append(checked['date_warning'])
+        for claim in checked.get('claims', []):
+            if claim.get('warning'):
+                text.append(_plain(claim['warning']))
+            for split in claim.get('split', []):
+                text.append('시행 구간: ' + _plain(str(split)))
     for decision in index['decisions']:
         text.append(f"받기·반박 기록: {_plain(decision['source_id'])} · {_plain(decision['number'])} · {'받음' if decision['action'] == 'accept' else '반박'} · 이유: {_plain(decision.get('reason', ''))}")
     cost, caps, ledger = index['cost'], data['caps'], data['ledger']
