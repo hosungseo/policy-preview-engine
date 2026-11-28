@@ -201,7 +201,7 @@ def check_setup() -> dict:
         "ready_by_kind": {"ask": mock or (key and panel and decision_ready), "review": mock or key, "law_check": law_ready},
         "review": {"execution_available": True, "destinations": [roles["sentence"].get("destination","설정 확인 필요")],
                    "message": "검토받기는 합성 인물 자료 없이 선택한 문장 모델 키로 실행합니다. 보내는 곳: " + roles["sentence"].get("destination","설정 확인 필요") + ". 새 공급사는 실측 전(검증 안 됨)입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
-        "keys": {"anthropic_present": key, "typesafe_present": (not mock and bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())),
+        "keys": {"anthropic_present": (not mock and bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())), "typesafe_present": (not mock and bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())),
                  **{name+"_present": (not mock and bool((os.environ.get(env) or "").strip())) for name,env in (("openai","OPENAI_API_KEY"),("google","GEMINI_API_KEY"),("upstage","UPSTAGE_API_KEY"))}},
         "panel": {"available": panel, "demo_available": True}, "data": {"examples_available": examples},
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
@@ -239,6 +239,7 @@ def try_example(example: str = "subway-free-ride") -> dict:
 # Provider errors are fixed local templates; no untrusted model ids, URLs or response messages.
 GUIDANCE.update({
     'decision_incomplete': ('판단 분포를 완성하지 못했습니다.', '실패한 판단이 있어 전체 숫자를 숨겼습니다. 비용 장부를 확인하고 새 견적을 요청하세요.'),
+    'provider_contract_drift': ('고정한 공급사 계약 자료가 바뀌었습니다.', '정식 설치 자료를 다시 준비한 뒤 새 견적을 요청하세요.'),
     'provider_config_conflict': ('공급사 설정이 서로 다릅니다.', '새 역할 설정과 기존 설정을 맞춘 뒤 새 견적을 요청하세요.'),
     'provider_contract_pending': ('이 판단 API의 공식 계약은 아직 확인 중입니다.', '검증된 판단 모델을 고르거나 판단 사용 안 함으로 새 견적을 요청하세요.'),
     'unsupported_endpoint': ('허용되지 않은 AI 서버 주소입니다.', '공식 고정 주소 또는 loopback tev1 설정을 사용하세요.'),

@@ -38,3 +38,24 @@ def test_overrun_is_recorded_and_blocks_next_call():
         with pytest.raises(budget.BudgetExceeded):
             with ledger.attempt('llm:react',[],prepared=request):
                 pytest.fail('overrun must stop dispatch')
+
+
+def test_legacy_price_shim_reads_registry_and_keeps_rate_snapshot(monkeypatch):
+    from dataclasses import replace
+    from pp import model_rates
+    first=model_rates.rates(model_rates.DEFAULT)
+    price=providers.PRICES[model_rates.DEFAULT]
+    monkeypatch.setitem(providers.PRICES,model_rates.DEFAULT,replace(price,input='.12'))
+    assert model_rates.rates(model_rates.DEFAULT)==(.12,.5)
+    assert model_rates.for_input(first,100)==(.1,.5)
+
+
+def test_usage_cannot_exceed_the_exact_prepared_cap():
+    request=sentence.prepare(providers.resolve_config({'PP_SENTENCE_PROVIDER':'google'}).sentence,'react','s','p',budget.Limits(max_output_tokens=100))
+    ledger=budget.Budget()
+    with ledger.scope():
+        with pytest.raises(budget.BudgetExceeded):
+            with ledger.attempt('llm:react',[],prepared=request):
+                budget.record_usage({'input_tokens':100,'output_tokens':101})
+    assert ledger.stopped
+    assert ledger.snapshot()['attempts'][0]['usage']['output_tokens']==101

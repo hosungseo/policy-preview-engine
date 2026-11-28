@@ -18,7 +18,7 @@ def test_prepared_contract(vendor, task, cap):
         assert body['max_tokens']==cap
     elif vendor=='google':
         assert body['generationConfig']['maxOutputTokens']==cap
-        assert body['generationConfig']['thinkingConfig']=={'thinkingLevel':'minimal'}
+        assert body['generationConfig']['thinkingConfig']=={'thinkingLevel':'MINIMAL'}
     else:
         assert body['reasoning_effort']=='none'
         assert body['max_completion_tokens' if vendor=='openai' else 'max_tokens']==cap
@@ -67,3 +67,12 @@ def test_new_vendor_prepared_bound_includes_schema_and_uses_margin():
     assert req.input_bound==role.token_bound.bound(req.body)
     assert req.input_bound>len(req.body)+1024
     assert req.reservation==pytest.approx(float((req.input_bound*role.price.rates()[0]+3000*role.price.rates()[1])/1000000))
+
+
+def test_verified_rest_fields_use_google_enum_and_upstage_strict_schema():
+    google=sentence.prepare(providers.resolve_config({'PP_SENTENCE_PROVIDER':'google'}).sentence,'react','s','p')
+    assert json.loads(google.body)['generationConfig']['thinkingConfig']['thinkingLevel']=='MINIMAL'
+    upstage=sentence.prepare(providers.resolve_config({'PP_SENTENCE_PROVIDER':'upstage'}).sentence,'review_lens','s','p')
+    format_=json.loads(upstage.body)['response_format']
+    assert format_['type']=='json_schema'
+    assert format_['json_schema']['strict'] is True

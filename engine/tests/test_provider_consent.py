@@ -75,3 +75,13 @@ def test_law_quote_covers_extract_retry_when_extract_is_larger(monkeypatch):
     quote,_=law_check.estimate('가'*20000,public_check=PUBLIC)
     assert quote['estimated_cost_usd']['high']>0
     assert {r['provider'] for r in quote['recipients'] if r['stage']!='law_mcp'}=={'Upstage'}
+
+
+def test_setup_does_not_misreport_anthropic_presence_for_openai(monkeypatch):
+    monkeypatch.setenv('PP_SENTENCE_PROVIDER','openai')
+    monkeypatch.setenv('OPENAI_API_KEY','fixture-openai')
+    monkeypatch.delenv('ANTHROPIC_API_KEY',raising=False)
+    setup=mcp_setup.check_setup()
+    assert setup['ready_by_kind']['review']
+    assert not setup['keys']['anthropic_present']
+    assert setup['keys']['openai_present']

@@ -60,7 +60,7 @@ def record_usage(usage):
         receipt["usage"] = usage
     ledger = current()
     tokens = (usage or {}).get("output_tokens", (usage or {}).get("completion_tokens"))
-    if ledger is not None and tokens is not None and int(tokens) > output_limit():
+    if ledger is not None and tokens is not None and int(tokens) > (receipt.get("output_cap",output_limit()) if receipt is not None else output_limit()):
         ledger.stopped = True
         raise BudgetExceeded("provider exceeded the requested output token limit")
 
@@ -245,7 +245,7 @@ class Budget:
                 self.unknown += 1
                 self.unpriced += reserved is None
                 self._save(index)  # keep the reservation even after process death or timeout
-            receipt = {}
+            receipt = {"output_cap":prepared.output_cap} if prepared and prepared.spec.role=="sentence" else {}
             token = _receipt.set(receipt)
             try:
                 yield

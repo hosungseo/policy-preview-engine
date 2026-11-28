@@ -16,20 +16,20 @@ Upstage는 할인·Contributor·캐시·Batch 요금을 예약에 쓰지 않습�
 |---|---|---|---|
 | Anthropic 문장 | Messages, disabled thinking, low effort | $0.10/$0.50, 100k 초과 $0.50/$2.50 | 기존 실측, 구조화 출력 변경은 후속 실측 필요 |
 | OpenAI 문장 | Chat Completions, reasoning_effort=none | $0.10/$0.50 | 실측 전(검증 안 됨) |
-| Google 문장 | generateContent, thinkingLevel=minimal | $0.30/$2.50 | 실측 전(검증 안 됨), 생각 토큰 포함 |
+| Google 문장 | generateContent, thinkingLevel=MINIMAL | $0.30/$2.50 | 실측 전(검증 안 됨), 생각 토큰 포함 |
 | Upstage 문장 | Chat Completions, reasoning_effort=none | 예약 $0.10/$0.40 | 실측 전(검증 안 됨), 한국 리전 모델 접근 별도 확인 |
 | TypeSafe 판단 | System One typed questions | $0.042/$0 | 기존 계약, 새 실행의 키 유효성은 미확인 |
 | Solar 판단 | System One typed questions | $0.10/$0 | 실측 전(검증 안 됨), beta 약관 접근 확인 필요 |
 | OpenAI/Google native Decisions | 공식 요청·응답 예제 미고정 | 입력 $0.10/출력 무료 | contract_pending, 유료 실행 불가 |
 | 로컬 tev1:4b | loopback System One typed questions | 외부 API 비용 $0 | 설치 담당자의 모델·서버 확인 필요 |
 
-문장 schema가 있어도 엔진의 원문 인용·칸별 검사·정책값 보존 검사를 생략하지 않습니다. Upstage의 정확한 json_schema/strict 보장이 확정되기 전에는 JSON 객체 지시와 로컬 validator를 씁니다. OpenAI/Google native Decisions에는 TypeSafe의 wire를 추정해서 보내지 않습니다. 확인된 공식 예제를 고정하기 전에는 전송기를 만들 수 없습니다.
+문장 schema가 있어도 엔진의 원문 인용·칸별 검사·정책값 보존 검사를 생략하지 않습니다. Upstage 공식 구조화 출력 문서에서 response_format/json_schema/strict 필드를 확인해 고정했습니다. Google REST thinkingLevel은 SDK의 소문자가 아닌 MINIMAL enum입니다. 이 필드 확인은 유료 실측과 별개이며 로컬 validator를 유지합니다. OpenAI/Google native Decisions에는 TypeSafe의 wire를 추정해서 보내지 않습니다. 확인된 공식 예제를 고정하기 전에는 전송기를 만들 수 없습니다.
 
 공식 근거(2026-11-28 조사):
 
 - Anthropic: https://platform.claude.com/docs/en/about-claude/pricing · https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - OpenAI: https://developers.openai.com/api/docs/models/gpt-6-luna · https://developers.openai.com/api/docs/guides/structured-outputs · https://developers.openai.com/api/docs/guides/decisions
-- Google: https://ai.google.dev/gemini-api/docs/thinking · https://ai.google.dev/gemini-api/docs/structured-output · https://ai.google.dev/gemini-api/docs/pricing
-- Upstage: https://console.upstage.ai/docs/models/solar-mini-4 · https://console.upstage.ai/docs/models/solar-decide · https://console.upstage.ai/docs/guides/region-usage.md
+- Google: https://ai.google.dev/api/generate-content · https://ai.google.dev/gemini-api/docs/thinking · https://ai.google.dev/gemini-api/docs/structured-output · https://ai.google.dev/gemini-api/docs/pricing
+- Upstage: https://console.upstage.ai/docs/capabilities/generate/structured-outputs · https://console.upstage.ai/docs/models/solar-mini-4 · https://console.upstage.ai/docs/models/solar-decide · https://console.upstage.ai/docs/guides/region-usage.md
 
 공식 자료를 확인했다는 사실을 실제 계정 접근·한국어 품질 검증으로 바꾸지 않습니다. Google 유료 프로젝트 여부는 사용자 확인이며 엔진이 계정을 보증하지 않습니다. 무료 등급의 학습·사람 검토 정책을 유료 API의 비학습 정책과 혼동하지 마세요.

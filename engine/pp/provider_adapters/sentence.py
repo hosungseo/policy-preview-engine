@@ -26,16 +26,14 @@ def prepare(spec, task, system, prompt, limits=None):
             body.setdefault('output_config',{})['format']={'type':'json_schema','schema':schema}
     elif spec.provider=='google':
         body={'systemInstruction':{'parts':[{'text':system}]}, 'contents':[{'role':'user','parts':[{'text':prompt}]}],
-              'generationConfig':{'maxOutputTokens':cap,'thinkingConfig':{'thinkingLevel':'minimal'},'responseMimeType':'application/json'}}
+              'generationConfig':{'maxOutputTokens':cap,'thinkingConfig':{'thinkingLevel':'MINIMAL'},'responseMimeType':'application/json'}}
         if schema:
             body['generationConfig']['responseJsonSchema']=schema
     elif spec.provider in {'openai','upstage'}:
         body.update(messages=[{'role':'system','content':system},{'role':'user','content':prompt}],reasoning_effort='none')
         body['max_completion_tokens' if spec.provider=='openai' else 'max_tokens']=cap
         if schema:
-            # Upstage's exact schema mode is pending: JSON instruction + final local validation.
-            body['response_format']=({'type':'json_schema','json_schema':{'name':task,'strict':True,'schema':schema}}
-                                     if spec.provider=='openai' else {'type':'json_object'})
+            body['response_format']={'type':'json_schema','json_schema':{'name':task,'strict':True,'schema':schema}}
     else:
         raise providers.ProviderError('unsupported_provider')
     encoded=json.dumps(body,ensure_ascii=False).encode()

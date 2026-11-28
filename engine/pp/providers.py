@@ -29,6 +29,8 @@ class PriceSpec:
     long_input: str = ''
     long_output: str = ''
     source_revision: str = REVISION
+    valid_from: str = '2026-11-28'
+    valid_until: str = ''
     currency: str = 'USD'
     tax_policy: str = 'KRW conversion includes margin; no second VAT multiplier'
 
@@ -136,6 +138,28 @@ def local_origin(url):
         raise ProviderError('unsupported_endpoint') from None
 
 
+def contract_files():
+    from importlib.resources import files
+    return files('pp')
+
+
+def verify_contracts():
+    try:
+        root=contract_files()
+        pin=json.loads(root.joinpath('provider_contract_pin.json').read_text())
+        for name,digest in pin.items():
+            if name not in {'native-decisions-pending.json','sentence-requests.json'}:
+                raise ValueError()
+            raw=root.joinpath('data/provider_contracts',name).read_bytes()
+            if hashlib.sha256(raw).hexdigest()!=digest:
+                raise ValueError()
+        if set(pin)!={'native-decisions-pending.json','sentence-requests.json'}:
+            raise ValueError()
+        return hashlib.sha256(json.dumps(pin,sort_keys=True).encode()).hexdigest()
+    except (OSError,ValueError,TypeError,AttributeError):
+        raise ProviderError('provider_contract_drift') from None
+
+
 def _model(provider, role, model='', region='global', local_url=''):
     if provider in {'mock', 'none'}:
         if role == 'sentence' and provider == 'none':
@@ -171,7 +195,8 @@ def _model(provider, role, model='', region='global', local_url=''):
                      'contract_pending' if pending else 'verified' if provider == 'anthropic' else 'probe_pending',
                      labels[provider], region if provider == 'upstage' else '',
                      'native_distribution' if role == 'decision' else '',
-                     probe_status='probe-verified' if provider == 'anthropic' else '실측 전(검증 안 됨)')
+                     contract_version=REVISION+':'+verify_contracts(),
+                     probe_status='실측 전(구조화 출력 변경)' if provider == 'anthropic' else '실측 전(검증 안 됨)')
 
 
 def resolve_config(env=None):
@@ -197,6 +222,8 @@ def resolve_config(env=None):
         region = mapped
     if region not in {'global', 'kr'}:
         raise ProviderError('unsupported_endpoint')
+    if get('PP_GOOGLE_BILLING_TIER','unverified') not in {'paid','unverified'}:
+        raise ProviderError('provider_config_conflict')
     sentence = get('PP_SENTENCE_PROVIDER', 'anthropic')
     old_model = get('PP_REACT_MODEL') or get('PP_SYNTH_MODEL')
     old_model = 'claude-haiku-5-5' if old_model == 'haiku' else old_model
@@ -261,6 +288,7 @@ class PreparedRequest:
     def receipt(self):
         return dict(provider=self.spec.provider, role=self.spec.role, model=self.spec.model,
                     price_revision=self.spec.price.id+':'+self.spec.price.source_revision,
+                    price_snapshot=asdict(self.spec.price), contract_version=self.spec.contract_version,
                     token_bound_version=self.spec.token_bound.id, token_bound_status=self.spec.token_bound.status,
                     reserved_input=self.input_bound, reserved_output=self.output_cap,
                     adapter_version=self.adapter_version, schema_hash=self.schema_hash,

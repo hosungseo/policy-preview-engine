@@ -76,3 +76,26 @@ def test_ask_key_context_keeps_upstage_and_clarity_separate(monkeypatch):
             assert jev.provider()=='api'
             assert jev.api_key()=='clarity-canary'
         assert jev.provider()=='upstage'
+
+
+def test_beta_opt_in_stays_actionable_when_distribution_fails(monkeypatch):
+    from pp import numbers,mcp_setup
+    monkeypatch.setattr(jev,'evaluate',lambda *a,**k:(_ for _ in ()).throw(jev.JevError('model_opt_in_required')))
+    person={'uuid':'fictional-1','age':40,'province':'서울','profile':'공개 시험용 가상 인물','sex':'여자'}
+    with pytest.raises(jev.JevError) as caught:
+        numbers.judge('가상 정책안',[person])
+    error=mcp_setup.error_payload(caught.value)
+    assert error['code']=='model_opt_in_required'
+    assert error['requested_n']==1 and error['completed_n']==0
+    assert 'Upstage' in error['next_action']
+
+
+def test_cache_identity_separates_origin_and_option_order():
+    global_spec=providers.resolve_config({'PP_DECISION_PROVIDER':'upstage'}).decision
+    kr_spec=providers.resolve_config({'PP_DECISION_PROVIDER':'upstage','PP_UPSTAGE_REGION':'kr'}).decision
+    original=native_decision.prepare(global_spec,{},QUESTIONS)
+    assert original.cache_key!=native_decision.prepare(kr_spec,{},QUESTIONS).cache_key
+    from copy import deepcopy
+    reversed_=deepcopy(QUESTIONS)
+    reversed_['base']['criteria']=dict(reversed(list(reversed_['base']['criteria'].items())))
+    assert original.cache_key!=native_decision.prepare(global_spec,{},reversed_).cache_key

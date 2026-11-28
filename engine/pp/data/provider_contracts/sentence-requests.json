@@ -1,0 +1,1269 @@
+{
+  "fixture_kind": "engine-generated offline goldens; not paid response evidence",
+  "verified_on": "2026-11-28",
+  "references": [
+    "https://ai.google.dev/api/generate-content",
+    "https://ai.google.dev/gemini-api/docs/thinking",
+    "https://console.upstage.ai/docs/capabilities/generate/structured-outputs",
+    "https://platform.claude.com/docs/en/build-with-claude/structured-outputs",
+    "https://developers.openai.com/api/docs/guides/structured-outputs"
+  ],
+  "requests": [
+    {
+      "provider": "anthropic",
+      "task": "react",
+      "request": {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 1024,
+        "system": "system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "thinking": {
+          "type": "disabled"
+        },
+        "output_config": {
+          "effort": "low",
+          "format": {
+            "type": "json_schema",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "support": {
+                  "type": "integer",
+                  "enum": [
+                    -2,
+                    -1,
+                    0,
+                    1,
+                    2
+                  ]
+                },
+                "impact": {
+                  "type": "string",
+                  "enum": [
+                    "직접",
+                    "간접",
+                    "무관"
+                  ]
+                },
+                "trigger_quote": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "concerns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "hopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "suggestion": {
+                  "type": "string"
+                },
+                "would_comment": {
+                  "type": "boolean"
+                },
+                "channel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "support",
+                "impact",
+                "trigger_quote",
+                "reason",
+                "concerns",
+                "hopes",
+                "suggestion",
+                "would_comment",
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "provider": "anthropic",
+      "task": "review_lens",
+      "request": {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 3000,
+        "system": "system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "thinking": {
+          "type": "disabled"
+        },
+        "output_config": {
+          "effort": "low",
+          "format": {
+            "type": "json_schema",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "fix",
+                          "nice"
+                        ]
+                      },
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "B1",
+                          "B2",
+                          "B3",
+                          "B4",
+                          "B5",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "string"
+                            },
+                            "end": {
+                              "type": "string"
+                            },
+                            "quote": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "end",
+                            "quote"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "problem": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "fix": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "none"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "op"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "replace"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "from_quote": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "from_quote",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "move"
+                                ]
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              },
+                              "after": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "from",
+                              "to",
+                              "after"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "insert"
+                                ]
+                              },
+                              "after": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "after",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "split"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "parts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "parts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "code",
+                      "spans",
+                      "problem",
+                      "reason",
+                      "fix"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "findings"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "provider": "openai",
+      "task": "react",
+      "request": {
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "role": "system",
+            "content": "system"
+          },
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "reasoning_effort": "none",
+        "max_completion_tokens": 1024,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "react",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "support": {
+                  "type": "integer",
+                  "enum": [
+                    -2,
+                    -1,
+                    0,
+                    1,
+                    2
+                  ]
+                },
+                "impact": {
+                  "type": "string",
+                  "enum": [
+                    "직접",
+                    "간접",
+                    "무관"
+                  ]
+                },
+                "trigger_quote": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "concerns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "hopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "suggestion": {
+                  "type": "string"
+                },
+                "would_comment": {
+                  "type": "boolean"
+                },
+                "channel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "support",
+                "impact",
+                "trigger_quote",
+                "reason",
+                "concerns",
+                "hopes",
+                "suggestion",
+                "would_comment",
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "provider": "openai",
+      "task": "review_lens",
+      "request": {
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "role": "system",
+            "content": "system"
+          },
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "reasoning_effort": "none",
+        "max_completion_tokens": 3000,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "review_lens",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "fix",
+                          "nice"
+                        ]
+                      },
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "B1",
+                          "B2",
+                          "B3",
+                          "B4",
+                          "B5",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "string"
+                            },
+                            "end": {
+                              "type": "string"
+                            },
+                            "quote": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "end",
+                            "quote"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "problem": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "fix": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "none"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "op"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "replace"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "from_quote": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "from_quote",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "move"
+                                ]
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              },
+                              "after": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "from",
+                              "to",
+                              "after"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "insert"
+                                ]
+                              },
+                              "after": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "after",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "split"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "parts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "parts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "code",
+                      "spans",
+                      "problem",
+                      "reason",
+                      "fix"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "findings"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "provider": "google",
+      "task": "react",
+      "request": {
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "system"
+            }
+          ]
+        },
+        "contents": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "text": "prompt"
+              }
+            ]
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 1024,
+          "thinkingConfig": {
+            "thinkingLevel": "MINIMAL"
+          },
+          "responseMimeType": "application/json",
+          "responseJsonSchema": {
+            "type": "object",
+            "properties": {
+              "support": {
+                "type": "integer",
+                "enum": [
+                  -2,
+                  -1,
+                  0,
+                  1,
+                  2
+                ]
+              },
+              "impact": {
+                "type": "string",
+                "enum": [
+                  "직접",
+                  "간접",
+                  "무관"
+                ]
+              },
+              "trigger_quote": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "concerns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "hopes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "suggestion": {
+                "type": "string"
+              },
+              "would_comment": {
+                "type": "boolean"
+              },
+              "channel": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "support",
+              "impact",
+              "trigger_quote",
+              "reason",
+              "concerns",
+              "hopes",
+              "suggestion",
+              "would_comment",
+              "channel"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "provider": "google",
+      "task": "review_lens",
+      "request": {
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "system"
+            }
+          ]
+        },
+        "contents": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "text": "prompt"
+              }
+            ]
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 3000,
+          "thinkingConfig": {
+            "thinkingLevel": "MINIMAL"
+          },
+          "responseMimeType": "application/json",
+          "responseJsonSchema": {
+            "type": "object",
+            "properties": {
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "block",
+                        "fix",
+                        "nice"
+                      ]
+                    },
+                    "code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "B1",
+                        "B2",
+                        "B3",
+                        "B4",
+                        "B5",
+                        null
+                      ]
+                    },
+                    "spans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "string"
+                          },
+                          "end": {
+                            "type": "string"
+                          },
+                          "quote": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "end",
+                          "quote"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "fix": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "none"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "op"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "replace"
+                              ]
+                            },
+                            "line": {
+                              "type": "string"
+                            },
+                            "from_quote": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "line",
+                            "from_quote",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "move"
+                              ]
+                            },
+                            "from": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            },
+                            "after": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "from",
+                            "to",
+                            "after"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "insert"
+                              ]
+                            },
+                            "after": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "after",
+                            "text"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "split"
+                              ]
+                            },
+                            "line": {
+                              "type": "string"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "op",
+                            "line",
+                            "parts"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "severity",
+                    "code",
+                    "spans",
+                    "problem",
+                    "reason",
+                    "fix"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "findings"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "provider": "upstage",
+      "task": "react",
+      "request": {
+        "model": "solar-mini-4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "system"
+          },
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "reasoning_effort": "none",
+        "max_tokens": 1024,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "react",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "support": {
+                  "type": "integer",
+                  "enum": [
+                    -2,
+                    -1,
+                    0,
+                    1,
+                    2
+                  ]
+                },
+                "impact": {
+                  "type": "string",
+                  "enum": [
+                    "직접",
+                    "간접",
+                    "무관"
+                  ]
+                },
+                "trigger_quote": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "concerns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "hopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "suggestion": {
+                  "type": "string"
+                },
+                "would_comment": {
+                  "type": "boolean"
+                },
+                "channel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "support",
+                "impact",
+                "trigger_quote",
+                "reason",
+                "concerns",
+                "hopes",
+                "suggestion",
+                "would_comment",
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "provider": "upstage",
+      "task": "review_lens",
+      "request": {
+        "model": "solar-mini-4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "system"
+          },
+          {
+            "role": "user",
+            "content": "prompt"
+          }
+        ],
+        "reasoning_effort": "none",
+        "max_tokens": 3000,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "review_lens",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "fix",
+                          "nice"
+                        ]
+                      },
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "B1",
+                          "B2",
+                          "B3",
+                          "B4",
+                          "B5",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "string"
+                            },
+                            "end": {
+                              "type": "string"
+                            },
+                            "quote": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "end",
+                            "quote"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "problem": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "fix": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "none"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "op"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "replace"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "from_quote": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "from_quote",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "move"
+                                ]
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              },
+                              "after": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "from",
+                              "to",
+                              "after"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "insert"
+                                ]
+                              },
+                              "after": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "after",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "split"
+                                ]
+                              },
+                              "line": {
+                                "type": "string"
+                              },
+                              "parts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "line",
+                              "parts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "code",
+                      "spans",
+                      "problem",
+                      "reason",
+                      "fix"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "findings"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -160,7 +160,9 @@ def judge(policy_text, people):
             except Exception as exc:
                 failure=exc
         if failure is not None:
-            error=jev.JevError('decision_incomplete')
+            error=(failure if isinstance(failure,mcp_setup.SetupError) else
+                   jev.JevError('model_opt_in_required') if isinstance(failure,jev.JevError) and 'model_opt_in_required' in str(failure) else
+                   jev.JevError('decision_incomplete'))
             error.decision_status=dict(requested_n=len(people),completed_n=len(rows),failed_n=len(people)-len(rows),refused_n=0)
             raise error from None
         return rows
