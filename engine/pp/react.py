@@ -104,7 +104,7 @@ def run_reactions(people: list[dict], policy_text: str, out_path: Path, *,
             try:
                 row = future.result()
             except llm.LLMError as e:
-                failures.append({"uuid": person["uuid"], "error": str(e)[:300]})
+                failures.append({"uuid": person["uuid"], "error": "model_call_failed"})
                 continue
             with lock:
                 sink.write(json.dumps(row, ensure_ascii=False) + "\n")

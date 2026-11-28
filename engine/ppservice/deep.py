@@ -182,7 +182,7 @@ def _who(p: dict) -> dict:
 def summarize(b: dict, spec: dict, main_answers: dict[str, list[float]]) -> dict:
     """The part of the pipeline bundle the result page shows, with every voice tied to the survey answer the same
     synthetic person gave. Reasons and suggestions are verbatim model output; nothing here is rewritten."""
-    from pp import attribution
+    from pp import public_rules, attribution
 
     people = {p["uuid"]: p for p in b["personas"]}
     analysis, options = b["analysis"], spec["options"]
@@ -228,7 +228,7 @@ def summarize(b: dict, spec: dict, main_answers: dict[str, list[float]]) -> dict
     if ledger:
         cost = ledger["cost_usd"]
     return {
-        "mock": meta.get("provider") == "mock", "models": meta.get("models", {}),
+        "legal_notice": public_rules.LEGAL_NOTICE, "mock": meta.get("provider") == "mock", "models": meta.get("models", {}),
         "counts": {"heard": len(b["reactions"]), "matched": heard,
                    "representative": b["panel"]["representative"]["n"], "affected": b["panel"]["affected"]["n"],
                    "checked": (analysis.get("jev") or {}).get("n", 0)},
@@ -336,13 +336,13 @@ def run_one(db: Database, settings: Settings, run_id: str, attempt: int, stop: t
     except DeepFailed as e:
         log.warning("deep=%s attempt=%s failed code=%s", run_id, attempt, e.code)
         fenced("UPDATE deeps SET status='failed', error_code=?, error_detail=?, finished_at=? WHERE run_id=? AND attempt=?",
-               (e.code, scrub(e.detail, spec["policy_text"]), now()))
+               (e.code, ERROR_MESSAGES.get(e.code, ERROR_MESSAGES["internal"]), now()))
         return
     except Exception as e:  # noqa: BLE001
         code = _classify(e)
-        log.exception("deep=%s attempt=%s %s %s", run_id, attempt, code, type(e).__name__)
+        log.error("deep=%s attempt=%s code=%s", run_id, attempt, code)
         fenced("UPDATE deeps SET status='failed', error_code=?, error_detail=?, finished_at=? WHERE run_id=? AND attempt=?",
-               (code, scrub(f"{type(e).__name__}: {e}", spec["policy_text"]), now()))
+               (code, ERROR_MESSAGES.get(code, ERROR_MESSAGES["internal"]), now()))
         return
     try:
         with db.tx() as con:
@@ -355,7 +355,7 @@ def run_one(db: Database, settings: Settings, run_id: str, attempt: int, stop: t
                     con.execute("UPDATE spend SET actual_usd=? WHERE run_id=? AND input_tokens=-1",
                                 (result["cost_usd"], run_id))
     except sqlite3.Error:
-        log.exception("deep=%s attempt=%s could not store the result", run_id, attempt)
+        log.error("deep=%s attempt=%s result_storage_failed", run_id, attempt)
         return
     shutil.rmtree(folder, ignore_errors=True)
     log.info("deep=%s attempt=%s succeeded secs=%.1f", run_id, attempt, time.monotonic() - started)

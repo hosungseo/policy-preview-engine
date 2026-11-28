@@ -86,7 +86,7 @@ def load(example):
                for row in visit_shared.missing_people(data["policy_text"])]
     for group in data["missing"]:
         missing.append({"group": group, "reason": "보관된 가상 공청회에서 빠진 관점입니다.", "route": "관련 기관·현장 간담회에서 직접 확인하세요."})
-    return public_rules.envelope({
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE,
         "schema": "pp.run/4", "mode": "archived", "result_label": LABEL, "trial_notice": NOTICE,
         **data.get("numbers", {}),
         "example": example, "title": data["title"], "clauses": clauses,

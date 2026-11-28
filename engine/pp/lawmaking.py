@@ -11,7 +11,7 @@ import re
 
 from defusedxml import ElementTree as ET
 
-from . import net
+from . import net, public_rules, provider_safety
 
 BASE = "https://opinion.lawmaking.go.kr"
 API_BASE = "https://www.lawmaking.go.kr"
@@ -43,9 +43,9 @@ def notice_url(seq: str) -> str:
 
 def _get(url: str, params: dict | None = None) -> str:
     try:
-        return net.get(url, params=params, timeout=TIMEOUT).decode("utf-8", errors="replace")
+        return provider_safety.redact(net.get(url, params=params, timeout=TIMEOUT).decode("utf-8", errors="replace"))
     except (net.NetError, net.HTTPError, TimeoutError, OSError) as e:
-        raise LawmakingError("unreachable", "국민참여입법센터에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.") from e
+        raise LawmakingError("unreachable", "국민참여입법센터에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.") from None
 
 
 def html_to_text(raw: str) -> str:
@@ -68,11 +68,11 @@ def _api_root(xml: str) -> ET.Element:
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as e:
-        raise LawmakingError("bad_response", "입법예고 API 응답을 읽지 못했습니다.") from e
+        raise LawmakingError("bad_response", "입법예고 API 응답을 읽지 못했습니다.") from None
     ret = (root.findtext("./retMsg") or root.findtext(".//retMsg") or "").strip()
     if ret != "200":
         code = "account_refused" if ret == "401" else "bad_response"
-        raise LawmakingError(code, f"입법예고 API가 요청을 거절했습니다({ret or '응답 없음'}).")
+        raise LawmakingError(code, "입법예고 API가 요청을 거절했습니다.")
     return root
 
 
@@ -92,9 +92,9 @@ def parse_api_result(xml: str) -> dict:
     try:
         total = int((root.findtext("./totalCnt") or "0").strip())
     except ValueError as e:
-        raise LawmakingError("bad_response", "입법예고 API의 검색 건수를 읽지 못했습니다.") from e
+        raise LawmakingError("bad_response", "입법예고 API의 검색 건수를 읽지 못했습니다.") from None
     items = [_api_item(node) for node in root.findall("./list/ApiList04Vo") if (node.findtext("ogLmPpSeq") or "").strip()]
-    return {"items": items, "total": total}
+    return {"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "total": total}
 
 
 def parse_api(xml: str) -> list[dict]:
@@ -128,14 +128,14 @@ def search(query: str, page: int = 1) -> dict:
     """Search title. API results retain required detail metadata; result count is never capped."""
     query = query.strip()
     if not query:
-        return {"items": [], "source": "web", "total": 0, "capped": False}
+        return {"legal_notice": public_rules.LEGAL_NOTICE, "items": [], "source": "web", "total": 0, "capped": False}
     oc = account()
     if oc:
         url = f"{api_base_url()}/rest/ogLmPp.xml"
         try:
             result = parse_api_result(_get(url, {"OC": oc, "lsNm": query, "pageIndex": page, "pageSize": MAX_ITEMS}))
             items = result["items"][:MAX_ITEMS]
-            return {"items": items, "source": "api", "total": result["total"], "page": page,
+            return {"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "source": "api", "total": result["total"], "page": page,
                     "more": page * MAX_ITEMS < result["total"], "capped": result["total"] > len(items)}
         except LawmakingError:
             # The public list is safe to use when the API account or upstream API is unavailable.
@@ -143,7 +143,7 @@ def search(query: str, page: int = 1) -> dict:
     url = f"{base_url()}/gcom/ogLmPp"
     items = parse_web_list(_get(url, {"lsNm": query}))[:MAX_ITEMS]
     # The public page's list markup does not reliably expose a total. Do not report a page length as a total.
-    return {"items": items, "source": "web", "total": None, "page": 1, "more": False, "capped": False}
+    return {"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "source": "web", "total": None, "page": 1, "more": False, "capped": False}
 
 
 def recent(limit: int = MAX_ITEMS, page: int = 1) -> dict:
@@ -154,12 +154,12 @@ def recent(limit: int = MAX_ITEMS, page: int = 1) -> dict:
             result = parse_api_result(_get(f"{api_base_url()}/rest/ogLmPp.xml",
                                            {"OC": oc, "diff": "0", "pageIndex": page, "pageSize": limit}))
             items = result["items"][:limit]
-            return {"items": items, "source": "api", "total": result["total"], "page": page,
+            return {"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "source": "api", "total": result["total"], "page": page,
                     "more": page * limit < result["total"], "capped": result["total"] > len(items)}
         except LawmakingError:
             pass
     items = parse_web_list(_get(f"{base_url()}/gcom/ogLmPp"))[:limit]
-    return {"items": items, "source": "web", "total": None, "page": 1, "more": False, "capped": False}
+    return {"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "source": "web", "total": None, "page": 1, "more": False, "capped": False}
 
 
 def _valid_metadata(mapping_lbic_id: str, announce_type: str) -> bool:
@@ -194,7 +194,7 @@ def parse_api_notice(xml: str, seq: str, mapping_lbic_id: str, announce_type: st
     returned_seq = get("ogLmPpSeq")
     if returned_seq and returned_seq != seq:
         raise LawmakingError("bad_response", "입법예고 API의 상세 번호가 검색 결과와 다릅니다.")
-    return {"seq": seq, "title": get("lsNm"), "agency": get("asndOfiNm"), "kind": get("lsClsNm"),
+    return {"legal_notice": public_rules.LEGAL_NOTICE, "seq": seq, "title": get("lsNm"), "agency": get("asndOfiNm"), "kind": get("lsClsNm"),
             "period": _period(get("stYd"), get("edYd")), "url": notice_url(seq), "text": body, "source": "api"}
 
 
@@ -217,7 +217,7 @@ def parse_notice(raw: str, seq: str) -> dict:
     title = next((line for line in reversed(lines[:views]) if len(line) > 6), "") if views else ""
     if not title:
         raise LawmakingError("not_found", "입법예고문에서 제목을 찾지 못했습니다.")
-    return {"seq": seq, "title": title, "agency": _after(lines, "소관부처"), "kind": _after(lines, "법령종류"),
+    return {"legal_notice": public_rules.LEGAL_NOTICE, "seq": seq, "title": title, "agency": _after(lines, "소관부처"), "kind": _after(lines, "법령종류"),
             "period": _after(lines, "접수기간"), "url": notice_url(seq),
             "text": reason_and_main_contents(text), "source": "web"}
 

@@ -20,7 +20,7 @@ from typing import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from . import budget, config, net
+from . import budget, config, net, provider_safety
 
 # Measured 2026-09-24: with thinking on, one persona reaction spent ~10.6k thinking tokens and
 # 79 s; with thinking off it took ~6 s and ~350 output tokens with the same JSON quality.
@@ -87,12 +87,12 @@ def extract_json(text: str) -> dict:
     else:
         found = re.search(r"\{.*\}", s, re.DOTALL)
         if not found:
-            raise LLMError(f"no JSON object in output: {s[:120]!r}")
+            raise LLMError("provider_json_missing")
         s = found.group(0)
     try:
         data = json.loads(s)
     except json.JSONDecodeError as e:
-        raise LLMError(f"invalid JSON ({e}): {s[:120]!r}") from e
+        raise LLMError("provider_json_invalid") from None
     if not isinstance(data, dict):
         raise LLMError("JSON root is not an object")
     return data
@@ -103,12 +103,12 @@ def _cli(system: str, prompt: str, model: str, timeout: int) -> str:
     proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
                           cwd=config.llm_cwd(), env={**os.environ, **CLI_ENV})
     if proc.returncode != 0:
-        raise LLMError(f"claude -p rc={proc.returncode}: {proc.stderr[:300]}")
+        raise LLMError("provider_cli_failed")
     envelope = json.loads(proc.stdout)
     budget.record_usage(envelope.get("usage"))
     if envelope.get("is_error"):
-        raise LLMError(f"claude -p error: {str(envelope.get('result'))[:300]}")
-    return str(envelope.get("result", ""))
+        raise LLMError("provider_cli_failed")
+    return provider_safety.redact(str(envelope.get("result", "")))
 
 
 def http_model(model: str) -> str:
@@ -158,14 +158,14 @@ def _exaone(system: str, prompt: str, timeout: int) -> str:
         out = json.loads(net.post("https://api.exaone.ai/v1/chat/completions",
                                   json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=headers, timeout=timeout))
     except net.HTTPError as e:
-        raise LLMError(f"HTTP {e.code}: {e.body!r}") from e
+        raise LLMError(f"provider_http_{e.code}") from None
     except (net.NetError, json.JSONDecodeError) as e:
-        raise LLMError(f"{type(e).__name__}: {e}") from e
+        raise LLMError("provider_response_invalid") from None
     budget.record_usage(out.get("usage"))
     try:
-        return str(out["choices"][0]["message"]["content"] or "")
+        return provider_safety.redact(str(out["choices"][0]["message"]["content"] or ""), (key,))
     except (KeyError, IndexError, TypeError) as e:
-        raise LLMError(f"unexpected response shape: {str(out)[:200]}") from e
+        raise LLMError("provider_response_invalid") from None
 
 
 def _http(system: str, prompt: str, model: str, timeout: int) -> str:
@@ -182,16 +182,16 @@ def _http(system: str, prompt: str, model: str, timeout: int) -> str:
         out = json.loads(net.post(f"{base}/chat/completions", json.dumps(body, ensure_ascii=False).encode("utf-8"),
                                   headers=headers, timeout=timeout))
     except net.HTTPError as e:
-        raise LLMError(f"HTTP {e.code}: {e.body!r}") from e
+        raise LLMError(f"provider_http_{e.code}") from None
     except (net.NetError, json.JSONDecodeError) as e:
-        raise LLMError(f"{type(e).__name__}: {e}") from e
+        raise LLMError("provider_response_invalid") from None
     budget.record_usage(out.get("usage"))
     try:
         text = out["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as e:
-        raise LLMError(f"unexpected response shape: {str(out)[:200]}") from e
+        raise LLMError("provider_response_invalid") from None
     # Reasoning models may put their thinking in the content; keep what follows it.
-    return re.sub(r"<think>.*?</think>", "", str(text or ""), flags=re.DOTALL)
+    return re.sub(r"<think>.*?</think>", "", provider_safety.redact(str(text or ""), (key,)), flags=re.DOTALL)
 
 
 def _call(task: str, system: str, prompt: str, model: str, timeout: int) -> str:
@@ -245,4 +245,15 @@ def complete_json(task: str, system: str, prompt: str, *, model: str,
             last = e
             if provider() != "mock":
                 time.sleep(3 * (attempt + 1))
-    raise LLMError(f"{task}: failed after {retries + 1} attempts: {last}")
+    # Local configuration errors remain actionable; arbitrary validator/provider text never leaves here.
+    local_messages = {
+        'provider_cli_failed', 'provider_json_missing', 'provider_json_invalid', 'provider_response_invalid',
+        'JSON root is not an object', 'PP_LLM_BASE_URL is not set', 'PP_LLM_MODEL is not set',
+        'EXAONE_API_KEY is not set', 'PP_EXAONE_MAX_TOKENS must be an integer between 1 and 16384',
+        'PP_EXAONE_MAX_TOKENS must be between 1 and 16384',
+        'EXAONE calls require PP_EXAONE_LOCAL_ONLY=1; do not expose this provider as a third-party service',
+    }
+    detail = str(last)
+    if detail not in local_messages and not re.fullmatch(r'provider_http_[1-5]\d\d', detail):
+        detail = 'provider_call_failed'
+    raise LLMError(provider_safety.redact(detail)) from None

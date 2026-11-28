@@ -45,7 +45,7 @@ def real_fake(tmp_path, monkeypatch):
         pytest.fail('external network or panel forbidden')
     monkeypatch.setattr(socket.socket, 'connect', forbidden)
     monkeypatch.setattr(socket, 'create_connection', forbidden)
-    monkeypatch.setattr(service.urllib.request, 'urlopen', forbidden)
+    monkeypatch.setattr(service, '_anthropic_open', forbidden)
     monkeypatch.setattr(service.panel_provider, 'provide', forbidden)
     monkeypatch.setattr(service, 'jev_panel', type('NoPanel', (), {'check_clarity': forbidden}))
     # The fake adapter needs no key. Production credential checks are tested separately.
@@ -274,7 +274,7 @@ def test_real_anthropic_adapter_uses_fixed_endpoint_and_task_cap(real_fake, monk
         requests.append((request.full_url, json.loads(request.data), dict(request.header_items())))
         return Response()
     monkeypatch.setattr(service, '_api_transport', API_TRANSPORT)
-    monkeypatch.setattr(service.urllib.request, 'urlopen', fake)
+    monkeypatch.setattr(service, '_anthropic_open', fake)
     jobs = Jobs()
     try:
         result = wait(jobs, jobs.start_planned(plan_id=jobs.estimate(POLICY, kind='review', public_check=PUBLIC)['plan_id']))

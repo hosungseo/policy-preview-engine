@@ -130,7 +130,7 @@ def run_jev_panel(people: list[dict], policy_title: str, policy_text: str, segme
             try:
                 row = future.result()
             except (jev.JevError, KeyError, ValueError) as e:
-                failures.append({"uuid": person["uuid"], "error": str(e)[:300]})
+                failures.append({"uuid": person["uuid"], "error": "model_call_failed"})
                 continue
             with lock:
                 sink.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -280,7 +280,7 @@ def score_variants(people: list[dict], policy_title: str, policy_text: str, vari
             try:
                 row = future.result()
             except (jev.JevError, KeyError, ValueError) as e:
-                failures.append({"uuid": person["uuid"], "variant": vid, "error": str(e)[:300]})
+                failures.append({"uuid": person["uuid"], "variant": vid, "error": "model_call_failed"})
                 continue
             with lock:
                 sink.write(json.dumps(row, ensure_ascii=False) + "\n")

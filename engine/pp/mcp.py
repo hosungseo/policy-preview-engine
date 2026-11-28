@@ -27,6 +27,8 @@ def tool_result(data: dict, *, error: bool = False, context: str = "") -> CallTo
                 f"예상 비용: {cost['low']}~{cost['high']}달러 · 예상 시간: {seconds['low']}~{seconds['high']}초\n" +
                 f"견적 번호: {data['plan_id']}\n기본은 판단 3,000명·이유 200명, 판단 상한은 5,000명입니다.\n" +
                 "이 견적으로 실행해 달라고 말하세요. 유료 실행은 비용 동의 후 시작합니다.")
+        from . import recipients
+        text += "\n" + recipients.text(data.get('recipients', [])) + "\n" + public_rules.LEGAL_NOTICE
         if stages['distribution'].get('fallback'):
             text += "\n판단 모델이 없어 문장 모델 이유 소표본으로 대체합니다. 분포가 한쪽으로 쏠릴 수 있습니다."
         if 'reservation_krw' in data:

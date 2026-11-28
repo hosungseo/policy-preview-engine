@@ -50,7 +50,7 @@ def find_notice(query: str = "", page: int = 1) -> dict:
             unverified = True
         elif period[0] <= today <= period[1] and re.fullmatch(r"\d{1,10}", row.get("seq", "")):
             items.append(row)
-    return public_rules.envelope({"items": items, "source": found["source"], "as_of": today.isoformat(),
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "items": items, "source": found["source"], "as_of": today.isoformat(),
         "page": found.get("page", page), "more": found.get("more", False), "total": None,
         "cost_usd": 0, "scope": "이번 검색 페이지에서 접수기간이 확인되고 오늘 의견을 받는 예고입니다.",
         "warnings": ["접수기간을 확인하지 못한 예고는 목록에서 제외했습니다."] if unverified else [],
@@ -69,7 +69,7 @@ def get_notice(seq: str, mapping_lbic_id: str = "", announce_type: str = "") -> 
     text = found["text"]
     fits = len(text) <= service.MAX_CHARS
     problem = public_rules.input_problem(text)
-    return public_rules.envelope({**found, "policy_text": text, "full_length": len(text), "clipped": False,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, **found, "policy_text": text, "full_length": len(text), "clipped": False,
         "cost_usd": 0, "estimate_arguments": {"policy_text": text} if fits else None,
         "input_warning": problem,
         "next_action": "estimate_arguments를 estimate에 넣어 무료로 비용을 확인하세요." if fits and not problem

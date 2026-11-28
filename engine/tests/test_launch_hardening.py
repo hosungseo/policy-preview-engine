@@ -78,7 +78,7 @@ def test_jev_whitelists_success_cache_and_numeric_usage(tmp_path, monkeypatch):
 
 def test_attempt_journal_stores_only_numeric_usage(tmp_path):
     path = tmp_path / 'budget.json'
-    with budget.Budget(budget.Limits(max_cost_usd=1), path=path).scope() as ledger:
+    with budget.use_prices({'llm': (1, 5)}), budget.Budget(budget.Limits(max_cost_usd=1), path=path).scope() as ledger:
         with budget.attempt('llm:react', ['text']):
             budget.record_usage({'input_tokens': 10, 'output_tokens': 2, 'debug': CANARY,
                                  'cache_read_input_tokens': CANARY})
@@ -111,6 +111,7 @@ def redirect_pair(status):
     hits = []
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
             hits.append((self.server.server_port, dict(self.headers)))
             self.send_response(status if self.server is origin else 200)
             if self.server is origin:
@@ -150,9 +151,10 @@ def test_checker_does_not_follow_loopback_redirect(monkeypatch):
         assert len(hits) == 1
 
 
-def test_anthropic_urllib_does_not_follow_redirect(monkeypatch):
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_anthropic_urllib_does_not_follow_redirect(monkeypatch, status):
     import urllib.request
-    with redirect_pair(307) as (url, hits):
+    with redirect_pair(status) as (url, hits):
         original = urllib.request.Request
         monkeypatch.setattr(urllib.request, 'Request', lambda ignored, *a, **kw: original(url, *a, **kw))
         with pytest.raises(llm.LLMError):
@@ -181,3 +183,117 @@ def test_lawmaking_and_public_notice_keep_fixed_legal_notice(monkeypatch):
     monkeypatch.setattr(lawmaking, 'notice', lambda *a: dict(text='가상 법령 안내입니다.', source='test'))
     assert public_rules.LEGAL_NOTICE in json.dumps(mcp_notices.get_notice('12'), ensure_ascii=False)
     assert public_rules.LEGAL_NOTICE in json.dumps(lawmaking.parse_api_result('<r><retMsg>200</retMsg></r>'), ensure_ascii=False)
+
+
+@pytest.mark.parametrize('path', ['survey', 'deep'])
+def test_hosted_service_errors_keep_no_provider_detail_or_traceback(path, tmp_path, monkeypatch, caplog):
+    from ppservice import deep, jobs
+    from ppservice.db import Database
+    from test_svc_survey import make_settings, new_user, new_survey, QUESTION, OPTIONS
+    monkeypatch.setenv('PP_PERSONA_SOURCE', 'bundle')
+    monkeypatch.setenv('PP_SEMANTIC', 'off')
+    settings = make_settings(tmp_path, monkeypatch)
+    db = Database(settings.db_path)
+    uid = new_user(db)
+    sid = new_survey(db, uid)
+    submitted, _ = jobs.submit(db, settings, uid, sid, QUESTION, OPTIONS)
+    run_id = submitted['id']
+    def fail(*a, **kw):
+        raise llm.LLMError(CANARY)
+    monkeypatch.setattr(jobs.panel, 'load', fail)
+    if path == 'survey':
+        runner = jobs.JobRunner(db, settings, evaluate=lambda *a: None)
+        claimed = runner._claim()
+        assert claimed
+        runner.run_one(*claimed)
+        row = db.one('SELECT error_detail FROM runs WHERE id=?', (run_id,))
+    else:
+        with db.tx() as con:
+            con.execute("UPDATE runs SET status='succeeded' WHERE id=?", (run_id,))
+        deep.request(db, settings, uid, run_id)
+        claim = deep.claim(db)
+        deep.run_one(db, settings, *claim)
+        row = db.one('SELECT error_detail FROM deeps WHERE run_id=?', (run_id,))
+    assert row['error_detail'] and CANARY not in row['error_detail']
+    assert CANARY not in caplog.text
+    assert 'Traceback' not in caplog.text
+
+
+def test_legacy_failures_are_codes_even_if_an_injected_model_raises_secret(tmp_path, monkeypatch):
+    from pp import react
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'mock')
+    def fail(*a, **kw):
+        raise llm.LLMError(CANARY)
+    monkeypatch.setattr(llm, 'complete_json', fail)
+    from test_jev import PERSON
+    _, failures = react.run_reactions([PERSON], '가상 문안', tmp_path / 'reactions.jsonl')
+    assert failures == [{'uuid': 'u1', 'error': 'model_call_failed'}]
+
+
+def test_public_errors_and_cli_preview_do_not_echo_provider_body(monkeypatch, tmp_path, capsys):
+    from pp import cli, mcp
+    from pp.jobs import Jobs
+    from pp.mcp_setup import error_payload
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
+    monkeypatch.delenv('TYPESAFE_API_KEY', raising=False)
+    error = error_payload(jev.JevError(CANARY))
+    assert CANARY not in str(error)
+    rendered = mcp.tool_result(error, error=True)
+    assert CANARY not in str(rendered)
+    policy = tmp_path / 'policy.md'
+    policy.write_text('가상 접수 안내입니다.')
+    def fail(*a, **kw):
+        raise jev.JevError(CANARY)
+    monkeypatch.setattr(service, 'run_policy', fail)
+    assert cli.main(['run', str(policy), '--sample', '1']) == 2
+    captured = capsys.readouterr()
+    assert CANARY not in captured.err + captured.out
+    assert '해외 서버 전송(Anthropic, 미국)' in captured.err
+    assert 'recipients' in captured.err
+
+
+def test_successful_anthropic_text_redacts_request_local_credentials(monkeypatch):
+    from io import StringIO
+    key = 'request-local-fictional-canary'
+    monkeypatch.setattr(service, '_anthropic_open', lambda *a, **kw: StringIO(json.dumps({
+        'content': [{'type': 'text', 'text': json.dumps({'reason': key})}],
+        'usage': {'input_tokens': 1, 'output_tokens': 1, 'headers': key}})))
+    text = service._api_transport(service.Credentials(anthropic=key))('react', 's', 'p', 'm', 1)
+    assert key not in text and '비밀값 숨김' in text
+
+
+def test_unknown_transport_llm_error_is_not_trusted(monkeypatch):
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setattr(llm.time, 'sleep', lambda *a: None)
+    def fail(*a):
+        raise llm.LLMError(CANARY)
+    monkeypatch.setattr(llm, '_call', fail)
+    with pytest.raises(llm.LLMError) as caught:
+        llm.complete_json('react', 's', 'p', model=config.REACT_MODEL, retries=0)
+    assert CANARY not in formatted(caught.value)
+
+
+def test_legal_notice_survives_bounded_cards_and_legacy_export(tmp_path, monkeypatch):
+    from pp import archived_examples, summary_card, export, public_rules
+    result = archived_examples.load('life-safety-decree')
+    assert public_rules.LEGAL_NOTICE in summary_card.build(result, 'example')['text']
+
+
+def test_resolved_recipient_change_requires_new_consent(tmp_path, monkeypatch):
+    from pp.jobs import Jobs
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_JEV_PROVIDER', 'upstage')
+    monkeypatch.setenv('UPSTAGE_API_KEY', 'fake-only')
+    monkeypatch.setenv('PP_UPSTAGE_REGION', 'global')
+    jobs = Jobs()
+    try:
+        plan = jobs.estimate('가상 접수 안내입니다.')
+        monkeypatch.setenv('PP_UPSTAGE_REGION', 'kr')
+        with pytest.raises(service.RequestError):
+            jobs.start_planned(plan_id=plan['plan_id'])
+    finally:
+        jobs.close()

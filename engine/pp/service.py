@@ -13,8 +13,11 @@ from tempfile import TemporaryDirectory
 
 from . import analyze_llm, attribution, budget, config, diagnostics, jev, jev_panel, llm, panel_provider, personas, policy_groups, public_rules, provenance, react, segment, visit_shared
 from . import mcp_setup
-from . import run_progress
+from . import run_progress, net, provider_safety, recipients
+
 from . import numbers
+
+_anthropic_open = net.urlopen
 
 DEFAULT_SAMPLE = 200
 MAX_SAMPLE = panel_provider.MAX_N
@@ -118,11 +121,12 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
         hash_inputs["baseline"] = baseline
     if norm_conditions:
         hash_inputs["conditions"] = norm_conditions
-    return public_rules.envelope({"sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else MODEL,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else MODEL,
             "input_hash": provenance.input_hash(hash_inputs),
             "budget_limits": asdict(limits), "attribution": credit,
             "mode": "mock" if mock else "real", "requires_consent": not mock,
             **({"result_label": mcp_setup.TRIAL_LABEL, "trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}),
+            "recipients": recipients.ask(credentials or Credentials.from_env(), decision),
             "target_conditions": norm_conditions,
             "decision_sample": decision_sample,
             "baseline": baseline or {"available": False, "notice": "동일 문항 과거 공개 기준선 없음"},
@@ -165,10 +169,10 @@ def _api_transport(credentials: Credentials):
         request = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
             "x-api-key": credentials.anthropic, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _anthropic_open(request, timeout=timeout) as response:
                 result = json.load(response)
             budget.record_usage(result.get("usage"))
-            return "\n".join(c["text"] for c in result["content"] if c.get("type") == "text")
+            return provider_safety.redact("\n".join(c["text"] for c in result["content"] if c.get("type") == "text"), (credentials.anthropic, credentials.typesafe))
         except budget.BudgetExceeded:
             raise
         except Exception:
@@ -272,7 +276,8 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
         clarity = {"available": False, "reason": "TYPESAFE_API_KEY 없음: 명료성·안내 누락 점검 미실행"}
         if credentials.typesafe and not mcp_setup.mock_mode():
             try:
-                checked = jev_panel.check_clarity(title, policy_text, segments)
+                with jev.use_mock(jev.provider() == "mock"), jev.use_key(credentials.typesafe):
+                    checked = jev_panel.check_clarity(title, policy_text, segments)
                 labels = {item["key"]: item["label"] for item in checked["indicators"]}
                 clarity = {"available": True,
                     "clauses": [{"segment_id": row["segment_id"],
@@ -307,7 +312,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
                     if note.startswith("반응의 비율·건수·순위는 제공하지 않습니다.") else note for note in limits_notes]
     if decision["fallback"]:
         warnings.append(decision["notice"])
-    return public_rules.envelope({"schema": numbers.SCHEMA, "synthetic": True,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "recipients": recipients.ask(credentials, decision), "schema": numbers.SCHEMA, "synthetic": True,
             "warnings": warnings, "diagnostics": diag,
             "input_hash": provenance.input_hash(inputs), "execution_inputs": inputs,
             "selection": selection_receipt, "attribution": attribution.build(source),

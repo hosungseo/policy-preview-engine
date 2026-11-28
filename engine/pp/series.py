@@ -113,7 +113,7 @@ def ask_all(people: list[dict], out_path: Path, make_state: Callable[[dict], dic
             try:
                 row = future.result()
             except (jev.JevError, KeyError, ValueError) as e:
-                failures.append({"uuid": person["uuid"], "error": str(e)[:300]})
+                failures.append({"uuid": person["uuid"], "error": "model_call_failed"})
                 continue
             with lock:
                 sink.write(json.dumps(row, ensure_ascii=False) + "\n")

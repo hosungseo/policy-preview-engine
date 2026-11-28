@@ -106,7 +106,7 @@ def test_transport_token_limit_usage_and_full_system_reservation(monkeypatch):
         assert body["system"] == "system extra rules"
         return io.BytesIO(json.dumps({"content": [{"type": "text", "text": '{"ok":true}'}],
             "usage": {"input_tokens": 20, "output_tokens": 5}}).encode())
-    monkeypatch.setattr(service.urllib.request, "urlopen", respond)
+    monkeypatch.setattr(service, "_anthropic_open", respond)
     monkeypatch.setenv("PP_LLM_PROVIDER", "mock")
     ledger = budget.Budget(budget.Limits(max_calls=1, max_output_tokens=7))
     with ledger.scope(), budget.use_prices({"llm": (1, 5)}), llm.use_transport(

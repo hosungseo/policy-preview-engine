@@ -46,7 +46,8 @@ class IntakeError(Exception):
 
 
 def scrub(detail: str, text: str) -> str:
-    out = detail or ""
+    from pp.provider_safety import redact
+    out = redact(detail or "")
     for chunk in set(re.findall(r"\S[^\n]{7,}", text or "")):
         if chunk in out:
             out = out.replace(chunk, "[원문 생략]")
@@ -442,14 +443,14 @@ class JobRunner:
         except RunFailed as e:
             log.warning("run=%s attempt=%s failed code=%s", run_id, attempt, e.code)
             runner._fenced("UPDATE runs SET status='failed', error_code=?, error_detail=?, finished_at=? WHERE id=? AND attempt=?",
-                           (e.code, scrub(e.detail, spec["policy_text"]), now()))
+                           (e.code, ERROR_MESSAGES.get(e.code, ERROR_MESSAGES["internal"]), now()))
             runner.progress()
             return
         except Exception as e:
-            log.exception("run=%s attempt=%s internal %s", run_id, attempt, type(e).__name__)
+            log.error("run=%s attempt=%s code=internal", run_id, attempt)
             runner._fenced("UPDATE runs SET status='failed', error_code='internal', error_detail=?, finished_at=?"
                            " WHERE id=? AND attempt=?",
-                           (scrub(f"{type(e).__name__}: {e}", spec["policy_text"]), now()))
+                           (ERROR_MESSAGES["internal"], now()))
             return
         runner.progress()
         runner._fenced("UPDATE runs SET status='succeeded', failed=?, jev_model=?, result=?, finished_at=?"

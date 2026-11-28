@@ -27,7 +27,7 @@ def test_task_caps_match_transport_reservation_and_checks(monkeypatch, task, cap
     def fake(request, **kwargs):
         requests.append(json.loads(request.data))
         return Response()
-    monkeypatch.setattr(service.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(service, "_anthropic_open", fake)
     ledger = budget.Budget()
     with ledger.scope(), budget.use_prices({"llm": (1, 5)}), llm.use_transport(service._api_transport(service.Credentials()), provider_name="fake"):
         assert llm.complete_json(task, "system", "문안", model="fake") == {}

@@ -7,7 +7,7 @@ import os
 from time import monotonic
 from uuid import uuid4
 
-from . import budget, case, fixes, lines, monthly, mcp_setup, pii_mask, prompts, public_rules, review_lenses, run_progress, service, summary_card
+from . import recipients, budget, case, fixes, lines, monthly, mcp_setup, pii_mask, prompts, public_rules, review_lenses, run_progress, service, summary_card
 from .run_plans import environment
 
 
@@ -44,6 +44,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     normalized["max_cost_usd"] = high
     quote = dict(kind="review", mode="mock" if mock else "real", estimated_cost_usd=dict(low=mid / 2, mid=mid, high=high),
                  estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 120), masked=masked,
+                 recipients=recipients.review(mock),
                  destinations=["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
                  requires_consent=not mock, budget_limits=normalized, model="mock" if mock else service.MODEL,
                  transfer_notice="" if mock else "개인정보가 담긴 문안을 해외 서버로 보내면 개인정보 보호법 제28조의8(국외 이전) 요건이 따릅니다. 공무원 성명·직위 외 개인정보는 넣지 마세요.",

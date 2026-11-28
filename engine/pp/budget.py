@@ -53,6 +53,8 @@ class ThreadPoolExecutor(_Executor):
 
 
 def record_usage(usage):
+    from .provider_safety import usage as clean_usage
+    usage = clean_usage(usage)
     receipt = _receipt.get()
     if receipt is not None:
         receipt["usage"] = usage

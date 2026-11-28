@@ -4,7 +4,7 @@ from contextlib import nullcontext
 import json
 import re
 
-from . import budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, review_safety, run_progress, segment
+from . import recipients, budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, review_safety, run_progress, segment
 
 LENSES = tuple(prompts.REVIEW_LENSES)
 
@@ -189,4 +189,5 @@ def run(version, requested, limits):
                 dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
                 unchanged_line_new_findings=0, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real",
                 input_hash=case.digest(json.dumps([masked_text, prompts.review_fingerprint(), pii_mask.RULE, lines.RULE, intent_check.RULE], ensure_ascii=False)),
+                recipients=recipients.review(mock),
                 budget=ledger.snapshot())

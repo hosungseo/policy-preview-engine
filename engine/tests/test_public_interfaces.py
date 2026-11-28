@@ -37,7 +37,7 @@ def fake_models(persona_db, monkeypatch):
                         original_call(task, system, prompt, model, timeout) if llm._transport.get() is not None
                         else llm._mock(task, system, prompt))
     # Fail closed if any path accidentally escapes the fake transport.
-    monkeypatch.setattr(service.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("External call forbidden"))
+    monkeypatch.setattr(service, "_anthropic_open", lambda *a, **kw: pytest.fail("External call forbidden"))
 
 
 def assert_result(result, sample=12):
@@ -181,12 +181,12 @@ def test_http_model_transport_keeps_key_in_headers_and_redacts_failures(monkeypa
         assert request.get_header("X-api-key") == SECRET
         assert SECRET.encode() not in request.data
         return io.BytesIO(json.dumps({"content": [{"type": "text", "text": '{"ok": true}'}]}).encode())
-    monkeypatch.setattr(service.urllib.request, "urlopen", respond)
+    monkeypatch.setattr(service, "_anthropic_open", respond)
     call = service._api_transport(service.Credentials(SECRET))
     assert json.loads(call("react", "system", POLICY, service.MODEL, 5)) == {"ok": True}
     def fail(*args, **kwargs):
         raise urllib.error.HTTPError("https://api.anthropic.com", 401, SECRET, {}, io.BytesIO(SECRET.encode()))
-    monkeypatch.setattr(service.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(service, "_anthropic_open", fail)
     with pytest.raises(llm.LLMError) as exc:
         call("react", "system", POLICY, service.MODEL, 5)
     assert SECRET not in str(exc.value)

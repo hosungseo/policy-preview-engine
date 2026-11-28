@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import attribution, config, prompts, segment
+from . import attribution, config, prompts, segment, public_rules
 from .jev_panel import LENSES, METHODS
 
 
@@ -91,7 +91,7 @@ def assemble(run_dir: Path) -> dict:
                 jev_rows[row["uuid"]] = row
     meta = _read(run_dir / "meta.json")
     return {
-        "id": policy["id"], "title": policy["title"], "kind": policy["kind"], "agency": policy.get("agency", ""),
+        "legal_notice": public_rules.LEGAL_NOTICE, "id": policy["id"], "title": policy["title"], "kind": policy["kind"], "agency": policy.get("agency", ""),
         "source": policy.get("source", {}), "policy_text": policy["text"],
         "segments": _read(run_dir / "segments.json"), "population": population,
         "panel": _read(run_dir / "panel.json"),

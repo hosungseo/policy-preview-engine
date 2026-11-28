@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from . import budget, config, net
+from . import budget, config, net, provider_safety
 
 TYPESAFE_API = "https://api.typesafe.ai/v1/systemone"
 UPSTAGE_API = "https://api.upstage.ai/v1/systemone"  # the default (global) Solar Decide endpoint
@@ -156,9 +156,9 @@ def custom_endpoint() -> bool:
 
 
 def is_korean_host(url: str) -> bool:
-    """True only when the URL's host explicitly indicates a Korean region endpoint."""
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
-    return bool(host) and (host == "kr.api.upstage.ai" or host.startswith("kr.") or host.endswith(".kr"))
+    """True only for an HTTPS origin in the verified provider region mapping."""
+    from .recipients import korean_region
+    return korean_region(url)
 
 
 def upstage_base_url() -> str:
@@ -363,7 +363,7 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
         hit = _cache_get(cache_key)
         if hit is not None:
             _record(label, 0, 0.0, cached=True)
-            return hit
+            return provider_safety.decision(hit, questions, (key,))
     last: Exception | None = None
     retries = budget.retries_limit(retries)
     for attempt in range(retries + 1):
@@ -373,12 +373,12 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
         try:
             _limiter.wait()
             with budget.attempt(f"jev:{label}", [state, questions]):
-                out = json.loads(net.post(api_url(), body, headers=headers, timeout=timeout))
+                out = provider_safety.decision(json.loads(net.post(api_url(), body, headers=headers, timeout=timeout)), questions, (key,))
                 budget.record_usage(out.get("usage"))
             budget.check_output(json.dumps(out, ensure_ascii=False))
             missing = set(questions) - set(out.get("answers", {}))
             if missing:
-                raise JevError(f"missing answers: {sorted(missing)[:5]}")
+                raise JevError("provider_answers_missing")
             _record(label, int((out.get("usage") or {}).get("input_tokens") or 0), time.time() - started)
             if use_cache:
                 _cache_put(cache_key, out)
@@ -392,9 +392,9 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
                 # From 2026-12-23 (KST) both Solar Decide models need the organization owner's beta-terms consent.
                 raise JevError("HTTP 403 model_opt_in_required: the Upstage organization owner must agree to the "
                                "beta model terms at https://console.upstage.ai/model-access before "
-                               f"{model()} can be used") from e
-            raise JevError(f"HTTP {e.code}: {e.body!r}") from e
-        except (net.NetError, JevError, json.JSONDecodeError) as e:
+                               f"{model() if model() in UPSTAGE_DECIDE_MODELS else 'Solar Decide'} can be used") from None
+            raise JevError(f"provider_http_{e.code}") from None
+        except (net.NetError, JevError, ValueError, TypeError) as e:
             last = e
             time.sleep(2 * (attempt + 1))
-    raise JevError(f"failed after {retries + 1} attempts: {last}")
+    raise JevError("provider_call_failed") from None

@@ -5,7 +5,7 @@ from ppservice import profile
 
 SETUPS = {
     "mock": {"PP_LLM_PROVIDER": "mock", "PP_JEV_PROVIDER": "mock"},
-    "korean": {"PP_LLM_PROVIDER": "exaone", "PP_JEV_PROVIDER": "upstage", "PP_UPSTAGE_REGION": "kr"},
+    "korean": {"PP_LLM_PROVIDER": "openai", "PP_LLM_BASE_URL": "https://kr.api.upstage.ai/v1", "PP_LLM_MODEL": "solar-pro", "PP_JEV_PROVIDER": "upstage", "PP_UPSTAGE_REGION": "kr"},
     "local": {"PP_LLM_PROVIDER": "openai", "PP_LLM_BASE_URL": "http://127.0.0.1:8321/v1", "PP_LLM_MODEL": "locals/gemma",
               "PP_JEV_PROVIDER": "api", "PP_JEV_URL": "http://127.0.0.1:11434/v1/systemone", "PP_JEV_MODEL": "tev1:4b"},
     "global": {"PP_LLM_PROVIDER": "cli", "PP_JEV_PROVIDER": "api"},
@@ -54,7 +54,8 @@ def test_korean_profile_never_claims_korean_without_confirmed_kr_region(monkeypa
     monkeypatch.setenv("UPSTAGE_BASE_URL", "https://kr.api.upstage.ai/v1")
     got_override_kr = profile.current()
     assert got_override_kr["decision"]["where"] == "korean"
-    assert got_override_kr["kind"] == "korean"
+    assert got_override_kr["kind"] == "mixed"
+    assert got_override_kr["sentence"]["where"] == "unknown"
 
 
 def test_openai_upstage_global_url_is_not_labelled_korean(monkeypatch):
@@ -99,7 +100,7 @@ def test_flash_is_labelled_and_never_borrows_solar_decide_accuracy(monkeypatch):
     monkeypatch.setenv("PP_UPSTAGE_REGION", "kr")
     current = profile.current()
     assert current["decision"]["name"] == "Upstage Solar Decide Flash (solar-decide-flash · 한국 리전)"
-    assert current["kind"] == "korean"
+    assert current["kind"] == "mixed"
     assert profile.holdout() is None
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide")
     assert profile.current()["decision"]["name"].startswith("Upstage Solar Decide (")

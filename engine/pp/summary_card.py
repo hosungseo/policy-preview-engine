@@ -140,7 +140,7 @@ def build(result: dict, run_id: str) -> dict:
     outside += ['• ' + m['group'] + ': ' + m['reason'] + (' · ' + m['route'] if m['route'] else '') for m in missing]
     outside.append('집단 순서는 의견의 강도나 인원 순위가 아닙니다. 접점이 없는 집단은 현장에서 연결 경로를 확인하세요.')
 
-    footer = '\n'.join([clip(w, 160) for w in warnings[:2]] + [credit, save_notice])
+    footer = '\n'.join([clip(w, 160) for w in warnings[:2]] + [credit, *([public_rules.LEGAL_NOTICE] if result.get('legal_notice') else []), save_notice])
     available = MAX_CHARS - len(footer) - 2
 
     def size():
@@ -183,7 +183,7 @@ def response(state: dict) -> dict:
     return data
 def review_response(data, index=None):
     """Small, numbers-first EGM card. The full artifacts remain available locally."""
-    from . import mcp_copy, mcp_setup
+    from . import mcp_copy, mcp_setup, recipients
     data = dict(data)
     schema = data.get("schema")
     mock = data.get("mode", (index or {}).get("mode", "mock")) == "mock"
@@ -197,6 +197,7 @@ def review_response(data, index=None):
         head += ["비용 견적이며 검토 결과가 아닙니다.",
                  f"예상 {data['estimated_cost_krw']['mid']}원 · 예약 {data['reservation_krw']}원",
                  "보내는 곳: " + " · ".join(data["destinations"]),
+                 *recipients.text(data.get("recipients", [])).splitlines(),
                  f"보내기 전 가린 항목 {sum(data['masked'].values())}개", mcp_copy.REVIEW_LEGAL_NOTICE]
         if data.get("transfer_notice"):
             head.append(data["transfer_notice"])
@@ -250,6 +251,9 @@ def review_response(data, index=None):
         following = mcp_copy.REVIEW_NEXT["saved"]
     if mock:
         head.append("비용 0원(체험 — 장부에 적지 않음)")
+    if mcp_copy.REVIEW_LEGAL_NOTICE not in head:
+        head.append(mcp_copy.REVIEW_LEGAL_NOTICE)
     head.append(following)
+    data["legal_notice"] = mcp_copy.REVIEW_LEGAL_NOTICE
     data["summary"] = dict(text="\n".join(head), trial_notice=mcp_setup.TRIAL_NOTICE if mock else None)
     return data

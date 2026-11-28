@@ -12,6 +12,7 @@ import os
 from urllib.parse import urlparse
 
 PROFILES = {
+    "unknown": {"label": "서버 위치 확인 필요", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 서버 위치는 설치 담당자 확인이 필요합니다."},
     "global": {"label": "해외 모델", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 해외 API로 전송됩니다."},
     "korean": {"label": "국산 모델(국내 리전 확인)", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 국내 리전 API로 전송됩니다."},
     "local": {"label": "로컬 모델", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요(기관 내부 별도 구축·보안심사 시에만 예외)."},
@@ -26,9 +27,8 @@ def _env(name: str, default: str = "") -> str:
 
 
 def _is_local(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local") or host.startswith(
-        ("10.", "192.168.")) or any(host.startswith(f"172.{n}.") for n in range(16, 32))
+    from pp.recipients import local_address
+    return local_address(url)
 
 
 def _sentence() -> dict:
@@ -38,7 +38,7 @@ def _sentence() -> dict:
     if provider == "mock":
         return {"name": "모의 응답", "where": "mock"}
     if provider == "exaone":
-        return {"name": "LG EXAONE k-exaone_v2.5", "where": "korean"}
+        return {"name": "LG EXAONE k-exaone_v2.5 (서버 위치 확인 필요)", "where": "unknown"}
     if provider == "openai":
         url = _env("PP_LLM_BASE_URL")
         name = _env("PP_LLM_MODEL", "OpenAI 호환 모델")
