@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 from planned_helpers import start_http, start_jobs
 """Public rules exercised through real adapters with offline model stubs."""
 import asyncio
@@ -50,10 +51,10 @@ def test_public_confirmation_before_estimate_run_and_queue(marker, fake_models):
 def test_cli_first_line_errors_confirmation_and_file(fake_models, tmp_path, capsys):
     draft, output = tmp_path / "draft.md", tmp_path / "result.json"
     draft.write_text("내부 검토\n" + POLICY)
-    assert cli.main(["run", str(draft), "--out", str(output)]) == 2
+    assert start_cli(["run", str(draft), "--out", str(output)]) == 2
     assert not output.exists()
     assert capsys.readouterr().err.splitlines()[0] == NOTICE
-    assert cli.main(["run", str(draft), "--sample", "12", "--i-confirm-public", "--out", str(output)]) == 0
+    assert start_cli(["run", str(draft), "--sample", "12", "--i-confirm-public", "--out", str(output)]) == 0
     assert NOTICE in output.read_text().splitlines()[0]
     assert json.loads(output.read_text())["notice"] == NOTICE
     assert capsys.readouterr().err.splitlines()[0] == NOTICE

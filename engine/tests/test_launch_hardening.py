@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 """Offline regressions for G02/G07/G08/G09/G10 at the public and legacy boundaries."""
 import json
 import traceback
@@ -255,7 +256,7 @@ def test_public_errors_and_cli_preview_do_not_echo_provider_body(monkeypatch, tm
     def fail(*a, **kw):
         raise jev.JevError(CANARY)
     monkeypatch.setattr(service, 'run_policy', fail)
-    assert cli.main(['run', str(policy), '--sample', '1']) == 2
+    assert start_cli(['run', str(policy), '--sample', '1']) == 2
     captured = capsys.readouterr()
     assert CANARY not in captured.err + captured.out
     assert '해외 서버 전송(Anthropic, 미국)' in captured.err

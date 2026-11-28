@@ -52,8 +52,10 @@ def test_unknown_mock_task(monkeypatch):
         llm.complete_json("no_such_task", "s", "p", model="m", retries=0)
 
 
-def test_lean_flags_disable_mcp_tools_and_user_settings():
-    flags = " ".join(llm.LEAN_FLAGS)
-    assert "--strict-mcp-config" in flags and "--tools" in flags and "--setting-sources project" in flags
-    assert '"alwaysThinkingEnabled": false' in flags
-    assert llm.CLI_ENV["MAX_THINKING_TOKENS"] == "0"
+def test_legacy_cli_transport_cannot_be_selected(monkeypatch):
+    from pp import providers
+    monkeypatch.setenv('PP_LLM_PROVIDER','cli')
+    with pytest.raises(providers.ProviderError,match='unsupported_provider'):
+        llm.provider()
+    assert not hasattr(llm,'_cli')
+    assert not hasattr(llm,'LEAN_FLAGS')

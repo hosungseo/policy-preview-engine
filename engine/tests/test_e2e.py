@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 import json
 
 import pytest
@@ -22,7 +23,7 @@ def test_full_pipeline_with_mock(persona_db, tmp_path, monkeypatch):
     policy = tmp_path / "e2e.json"
     policy.write_text(json.dumps(POLICY, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(export.ExportError):
-        cli.main(["run", str(policy), "--n-rep", "30", "--n-aff", "10", "--n-jev", "60", "--n-alt", "20", "--workers", "4"])
+        start_cli(["run", str(policy), "--n-rep", "30", "--n-aff", "10", "--n-jev", "60", "--n-alt", "20", "--workers", "4"])
     cli.main(["export", "e2e", "--allow-mock"])
     bundle = json.loads((tmp_path / "dev" / "e2e.json").read_text(encoding="utf-8"))
     assert export.validate_bundle(bundle, allow_mock=True) == []

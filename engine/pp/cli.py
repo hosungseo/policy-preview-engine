@@ -41,9 +41,10 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--max-cost-usd", type=float, default=10.0)
         p.add_argument("--conditions", type=str, default=None,
                        help="Confirmed target conditions as JSON string or @path.json")
+        p.add_argument("--seed", type=int, default=42)
         if command == "run":
             p.add_argument("--out", type=Path)
-            p.add_argument("--seed", type=int, default=42)
+            p.add_argument("--plan-id", help="Consent to a prior local CLI estimate")
     api = sub.add_parser("api")
     api.add_argument("--port", type=int, default=8765)
     sub.add_parser("mcp")
@@ -113,12 +114,19 @@ def main(argv: list[str] | None = None) -> int:
         text = args.policy.read_text(encoding="utf-8")
         preview = service.estimate(text, args.sample, i_confirm_public=args.i_confirm_public,
                                    limits=limits, conditions=conditions, decision_sample=args.decision_sample, baseline=baseline)
+        from dataclasses import asdict
+        from . import cli_plans
+        settings = dict(sample=args.sample, seed=args.seed, i_confirm_public=args.i_confirm_public,
+                        limits=asdict(limits), conditions=conditions, decision_sample=args.decision_sample, baseline=baseline)
         if args.cmd == "estimate":
-            print(public_rules.dumps(preview))
+            print(public_rules.dumps(cli_plans.estimate(preview, text, settings)))
             return 0
         print(public_rules.NOTICE + "\n실행 전 예상: " + public_rules.dumps(preview), file=sys.stderr, flush=True)
-        result = service.run_policy(text, sample=args.sample, seed=args.seed,
-                                    i_confirm_public=args.i_confirm_public, limits=limits, conditions=conditions, decision_sample=args.decision_sample, baseline=baseline)
+        if mcp_setup.mock_mode():
+            result = service.run_policy(text, **settings)
+        else:
+            with cli_plans.consent(args.plan_id, text, settings) as reservation:
+                result = service.run_policy(text, **settings, reservation=reservation)
         body = public_rules.dumps(result) + "\n"
         if args.out:
             args.out.write_text(body, encoding="utf-8")

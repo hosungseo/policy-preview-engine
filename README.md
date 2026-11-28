@@ -167,8 +167,8 @@ export ANTHROPIC_API_KEY
 read -rs UPSTAGE_API_KEY
 export UPSTAGE_API_KEY
 # 선택: TypeSafe Jev(실측 전)를 쓰거나 명료성 점검을 켤 때만 TYPESAFE_API_KEY 연결
-pp estimate policy.md
-pp run policy.md --sample 200 --max-cost-usd 2 --max-calls 1000 --out result.json
+pp estimate policy.md --sample 200 --max-cost-usd 2 --max-calls 1000
+pp run policy.md --sample 200 --max-cost-usd 2 --max-calls 1000 --plan-id <견적의_plan_id> --out result.json
 ```
 
 CLI는 실행 전 stderr에 비용 미리보기를 표시합니다. 추정은 청구액·완료 시간 보장이 아닙니다.
@@ -643,6 +643,6 @@ Solar Decide API 입력은 모델 학습에 사용하지 않으며 서비스 제
 
 웹 서버(`python -m ppservice`, `scripts/serve-profile.sh`)의 유료 문항 설계·설문 실행·재시도·심층 분석은 꺼져 있습니다. 무료 규칙 검사·저장 결과 보기·mock 흐름은 사용할 수 있습니다. `PP_SERVICE_PAID=1`만으로 유료 실행을 열 수 없습니다. 운영자 연동에도 저장된 동의와 공통 월 장부 예약이 필요하며, 현재 웹 화면은 그 동의 경로를 제공하지 않습니다. 유료 검토는 MCP의 견적 → 동의 → `plan_id` 경로를 이용하세요.
 
-연구 명령 `python -m pp run`은 `--estimate-only`로 견적을 저장한 뒤 같은 조건에 `--plan-id <견적 번호>`를 주어야 유료 실행합니다. 실행 전체 상한을 먼저 예약하고 호출마다 바이트 기준 입력 상한·출력 한도를 검사합니다. 기본 예약 상한은 $6.25(10,000원)이며 월 50,000원과 같은 장부를 씁니다. 사용한 유료 계획과 실행 폴더는 재사용하지 않습니다. 유료 `compare`·`series`는 v1에서 꺼져 있습니다. 기존 `pp run` 미리 묻기의 기본 실행 상한 $10(16,000원)은 별도이며 같은 월 상한에 셉니다.
+연구 명령 `python -m pp run`은 `--estimate-only`로 견적을 저장한 뒤 같은 조건에 `--plan-id <견적 번호>`를 주어야 유료 실행합니다. 실행 전체 상한을 먼저 예약하고 호출마다 바이트 기준 입력 상한·출력 한도를 검사합니다. 기본 예약 상한은 $6.25(10,000원)이며 월 50,000원과 같은 장부를 씁니다. 사용한 유료 계획과 실행 폴더는 재사용하지 않습니다. 유료 `compare`·`series`는 v1에서 꺼져 있습니다. `pp run` 미리 묻기도 먼저 같은 조건으로 `pp estimate`를 실행하고 돌려받은 `--plan-id`로 동의해야 합니다. 기본 실행 상한 $10(16,000원)은 별도이며 같은 월 상한에 셉니다.
 
 모든 배포 경로에서 EXAONE·임의 호환 서버는 거절하며, 로컬 판단은 loopback의 `tev1:4b`만 예외입니다. 기존 Jev 응답 캐시는 유료 실행에서 재사용하지 않습니다. 문안과 합성 프로필의 개인정보는 공통 제공자 경계에서 가리고, 이름 대응표는 전송하거나 저장하지 않습니다. 자동 가리기는 완전하지 않으므로 공개·가상 자료만 입력하세요.

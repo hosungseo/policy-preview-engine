@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 from planned_helpers import start_http, start_jobs
 """Free end-to-end checks: real engine, real sampling, fake model responses only."""
 import asyncio
@@ -74,7 +75,7 @@ def test_cli_policy_file_to_result_file(fake_models, tmp_path, capsys):
     draft.write_text(POLICY)
     assert cli.main(["estimate", str(draft)]) == 0
     assert json.loads(capsys.readouterr().out)["sample"] == 200
-    assert cli.main(["run", str(draft), "--sample", "12", "--out", str(out)]) == 0
+    assert start_cli(["run", str(draft), "--sample", "12", "--out", str(out)]) == 0
     assert_result(json.loads(out.read_text()))
     captured = capsys.readouterr()
     assert not captured.out and "실행 전 예상" in captured.err
@@ -113,7 +114,7 @@ def test_missing_keys_and_invalid_requests(fake_models, monkeypatch, tmp_path, c
             assert SECRET not in response.text
     draft = tmp_path / "policy.md"
     draft.write_text(POLICY)
-    assert cli.main(["run", str(draft)]) == 2
+    assert start_cli(["run", str(draft)]) == 2
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
     with pytest.raises(service.RequestError):
         service.run_policy(POLICY, credentials=service.Credentials())
@@ -200,7 +201,7 @@ def test_cli_model_failure_does_not_echo_provider_error(fake_models, monkeypatch
     def fail(*args, **kwargs):
         raise llm.LLMError("provider echoed " + SECRET)
     monkeypatch.setattr(service, "run_policy", fail)
-    assert cli.main(["run", str(draft)]) == 2
+    assert start_cli(["run", str(draft)]) == 2
     captured = capsys.readouterr()
     assert SECRET not in captured.out + captured.err
 
@@ -258,7 +259,12 @@ def fake_process_script(fake_models, tmp_path):
 def test_cli_subprocess(fake_process_script, tmp_path):
     draft = tmp_path / "draft.md"
     draft.write_text(POLICY)
-    result = subprocess.run([sys.executable, str(fake_process_script), "run", str(draft), "--sample", "12"],
+    from contextlib import redirect_stdout
+    output=io.StringIO()
+    with redirect_stdout(output):
+        assert cli.main(['estimate',str(draft),'--sample','12'])==0
+    plan_id=json.loads(output.getvalue())['plan_id']
+    result = subprocess.run([sys.executable, str(fake_process_script), "run", str(draft), "--sample", "12", '--plan-id',plan_id],
                             text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
     assert_result(json.loads(result.stdout))

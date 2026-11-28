@@ -30,3 +30,22 @@ def fake_provider_http(monkeypatch, fake):
             raise llm.LLMError('provider_connection_failed') from None
         return out.encode() if isinstance(out, str) else out
     monkeypatch.setattr(provider_http, '_request', request)
+
+
+def start_cli(argv):
+    from contextlib import redirect_stdout
+    from io import StringIO
+    import json
+    from pp import cli
+    if mcp_setup.mock_mode() or '--plan-id' in argv:
+        return cli.main(argv)
+    args=list(argv)
+    if '--out' in args:
+        index=args.index('--out')
+        del args[index:index+2]
+    output=StringIO()
+    with redirect_stdout(output):
+        status=cli.main(['estimate',*args[1:]])
+    if status:
+        return status
+    return cli.main([*argv,'--plan-id',json.loads(output.getvalue())['plan_id']])

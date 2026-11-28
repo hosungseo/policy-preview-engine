@@ -1,5 +1,6 @@
 """Tests for MCP UX 3 (ux-core): visit_shared extraction, policy-condition grouping, and safeguards."""
 from __future__ import annotations
+from planned_helpers import start_cli
 
 import asyncio
 import json
@@ -297,7 +298,7 @@ def test_conditions_work_across_mcp_http_and_cli_and_update_input_hash(fake_mode
     assert cli.main(["estimate", str(draft), "--sample", "12", "--conditions", json.dumps(conds, ensure_ascii=False)]) == 0
     cli_est = json.loads(capsys.readouterr().out)
     assert cli_est["input_hash"] == est_cond["input_hash"]
-    assert cli.main(["run", str(draft), "--sample", "12", "--conditions", f"@{cond_file}", "--out", str(out)]) == 0
+    assert start_cli(["run", str(draft), "--sample", "12", "--conditions", f"@{cond_file}", "--out", str(out)]) == 0
     cli_res = json.loads(out.read_text(encoding="utf-8"))
     assert cli_res["schema"] == "pp.run/4"
     assert "70세 이상 어르신" in [g["group"] for g in cli_res["group_reactions"]]

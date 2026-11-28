@@ -265,3 +265,33 @@ def test_shared_boundary_strips_synthetic_names_from_biography_lines():
     assert '김가상' not in request.body.decode()
     request=native_decision.prepare(selected.decision,{'person':profile},{'q':{'type':'noul'}})
     assert '김가상' not in request.body.decode()
+
+
+def test_public_cli_requires_prior_plan_before_paid_dispatch(tmp_path,monkeypatch,capsys):
+    from pp import cli
+    policy=tmp_path/'notice.md'
+    policy.write_text('공개된 가상 교통 지원 안내입니다.')
+    calls=[]
+    monkeypatch.setattr(service,'run_policy',lambda *a,**k:calls.append(True) or {})
+    assert cli.main(['run',str(policy),'--sample','1'])==2
+    assert not calls
+    assert 'plan_id' in capsys.readouterr().err
+
+
+def test_public_cli_plan_binds_conditions_and_is_single_use(tmp_path,monkeypatch,capsys):
+    from pp import cli
+    policy=tmp_path/'notice.md'
+    policy.write_text('공개된 가상 교통 지원 안내입니다.')
+    assert cli.main(['estimate',str(policy),'--sample','1'])==0
+    plan=json.loads(capsys.readouterr().out)
+    calls=[]
+    def fake(*a,**kwargs):
+        assert kwargs['reservation'].handle and not kwargs['reservation'].handle.closed
+        calls.append(True)
+        return {'completed':True}
+    monkeypatch.setattr(service,'run_policy',fake)
+    args=['run',str(policy),'--sample','2','--plan-id',plan['plan_id']]
+    assert cli.main(args)==2 and not calls
+    args[args.index('--sample')+1]='1'
+    assert cli.main(args)==0 and calls==[True]
+    assert cli.main(args)==2 and calls==[True]

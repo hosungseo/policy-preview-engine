@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 from planned_helpers import start_http
 """Skill output contract at every public adapter, without paid model calls."""
 import asyncio
@@ -75,11 +76,11 @@ def malicious_models(fake_models, monkeypatch, request):
 def test_cli_output_contract(malicious_models, tmp_path, capsys):
     policy, output = tmp_path / "policy.md", tmp_path / "result.json"
     policy.write_text(POLICY)
-    assert cli.main(["run", str(policy), "--sample", "12"]) == 0
+    assert start_cli(["run", str(policy), "--sample", "12"]) == 0
     captured = capsys.readouterr()
     assert captured.err.splitlines()[0] == NOTICE
     assert_contract(json.loads(captured.out), malicious_models)
-    assert cli.main(["run", str(policy), "--sample", "12", "--out", str(output)]) == 0
+    assert start_cli(["run", str(policy), "--sample", "12", "--out", str(output)]) == 0
     assert_contract(json.loads(output.read_text()), malicious_models)
 
 

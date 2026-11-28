@@ -1,3 +1,4 @@
+from planned_helpers import start_cli
 from planned_helpers import start_http
 """P2 shared call bounds and offline public entry points."""
 import asyncio
@@ -96,7 +97,7 @@ def test_four_public_paths_reserve_once(monkeypatch, tmp_path, path):
     if path == "cli":
         text = tmp_path / "policy.txt"
         text.write_text(POLICY)
-        assert cli.main(["run", str(text), "--sample", "2"]) == 0
+        assert start_cli(["run", str(text), "--sample", "2"]) == 0
     elif path == "http":
         with TestClient(api.create_app()) as client:
             reply = start_http(client, json={"policy_text": POLICY, "sample": 2})
@@ -231,7 +232,7 @@ def test_cli_solar_consent_error_remains_actionable(monkeypatch, tmp_path, capsy
     monkeypatch.setattr(service, "_run_policy", fail)
     text = tmp_path / "public.txt"
     text.write_text(POLICY)
-    assert cli.main(["run", str(text)]) == 2
+    assert start_cli(["run", str(text)]) == 2
     captured = capsys.readouterr()
     assert "Upstage 콘솔에서 Solar 베타 약관에 동의하세요" in captured.err
     assert "provider detail" not in captured.err
