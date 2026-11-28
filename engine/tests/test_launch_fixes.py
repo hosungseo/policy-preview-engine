@@ -223,3 +223,110 @@ def test_public_docs_have_no_internal_decision_markers():
     for path in (root / 'docs').rglob('*.md'):
         text = path.read_text()
         assert not any(word in text for word in ('백번 결정', '백번이 정함', '오너 확정', '/Users/', 'orca_session_id:', 'plugin://'))
+
+
+def test_missing_effective_date_does_not_crash_date_split(monkeypatch):
+    from pp import lines, llm
+    from test_law_boundaries import client
+    before = node('기한은 30일 이내입니다.')
+    before.pop('effective')
+    after = node('기한은 15일 이내입니다.', effective='2027-02-12')
+    monkeypatch.setattr(llm, 'complete_json', lambda *a, **k: dict(code='wrong', basis=[], reason='시행일 확인', conditions=[], split=[], suggested_text=[]))
+    c = claim()
+    result = law_check.evaluate(client(), c, [before, after], {'from': '2027-01-01', 'to': '2027-03-31', 'action': '처분'}, lines.split(c['text']), mock=True)
+    assert result['verdict'] == 'split_by_date'
+    assert result['severity'] != 'block'
+
+
+def test_unknown_effective_date_is_not_a_calendar_boundary(monkeypatch):
+    from pp import lines, llm
+    from test_law_boundaries import client
+    monkeypatch.setattr(llm, 'complete_json', lambda *a, **k: dict(code='needs_check', basis=[], reason='시행일 확인', conditions=[], split=[], suggested_text=[]))
+    c = claim('기한은 30일 이내입니다.')
+    result = law_check.evaluate(client(), c, [node('기한은 15일 이내입니다.', effective='2027-02-99')],
+                                {'from': '2027-01-01', 'to': '2027-03-31', 'action': '처분'}, lines.split(c['text']), mock=True)
+    assert result['verdict'] == 'needs_check'
+
+
+def test_public_result_notices_match_the_approved_sentence():
+    from pp import numbers, numbers_copy
+    text = (Path(__file__).resolve().parents[2] / 'README.md').read_text()
+    assert public_notice() in text
+    assert numbers.NOTICE == numbers_copy.BANNER == public_notice()
+
+
+def public_notice():
+    from pp import public_rules
+    return public_rules.NOTICE
+
+
+def test_caps_explain_ask_and_review_scopes():
+    from pp import public_rules
+    quote = service.estimate('공개 가상 문안입니다.')
+    assert quote['cap_notice'] == public_rules.CAP_NOTICE
+    assert all(word in quote['cap_notice'] for word in ('10,000원', 'ask', '$10(16,000원)', '월 50,000원'))
+    assert service.normalize_limits().max_cost_usd == 10
+
+
+def test_review_sorting_uses_numeric_line_ids(monkeypatch):
+    from pp import budget, lines, llm, review_lenses
+    from copy import deepcopy
+    text = '\n'.join(['공개 안내 문장입니다.'] * 1001)
+    def fake(*args, **kw):
+        return dict(findings=[dict(severity='fix', code=None, spans=[dict(start=n, end=n, quote='공개 안내 문장입니다.')],
+                                   problem='표현 확인', reason='표현 확인', fix=dict(op='none')) for n in ('L1000', 'L999')])
+    monkeypatch.setattr(llm, 'complete_json', fake)
+    result = review_lenses.run(dict(text=text, lines=lines.split(text)), [review_lenses.LENSES[0]], budget.Limits())
+    assert [f['spans'][0]['start'] for f in result['findings']] == ['L999', 'L1000']
+    assert result['unchanged_line_new_findings'] is None
+
+
+def test_spanless_law_finding_is_rejected_without_mutation():
+    from pp import case, fixes
+    from test_egm_p4 import install
+    cid, vid, rid = install('공개 가상 안내입니다.', [dict(op='none')], law=True)
+    with case.locked(cid) as record:
+        artifact = record.artifact(rid)
+        artifact['claims'][0]['spans'] = []
+        # Simulate a persisted multi-line claim produced before this fix.
+        path = case.folder(cid) / (rid.split('.')[-1] + '.json')
+        path.write_text(json.dumps(artifact, ensure_ascii=False))
+    before = case.load(cid)
+    with pytest.raises(mcp_setup.SetupError) as error:
+        fixes.apply_fixes(rid, accept=['법2'])
+    assert error.value.code == 'decision_rejected'
+    assert case.load(cid) == before
+
+
+def test_approved_title_overlap_is_counted_inside_assembled_citation():
+    title = '부산광역시 주차장 설치 및 관리 조례'
+    assert law_mcp.overlap_bytes(title + ' 제8조', '이 안내는 ' + title + '에 따릅니다.') == len(title.encode('utf-8'))
+
+
+@pytest.mark.parametrize('platform,variable,tail', [
+    ('darwin', None, 'Library/Application Support/policy-preview'),
+    ('win32', 'APPDATA', 'policy-preview'),
+    ('linux', 'XDG_DATA_HOME', 'policy-preview'),
+])
+def test_platform_data_locations(monkeypatch, tmp_path, platform, variable, tail):
+    from pp import data_paths
+    monkeypatch.setattr(data_paths.sys, 'platform', platform)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    if variable:
+        monkeypatch.setenv(variable, str(tmp_path))
+    assert data_paths.user_data_dir() == tmp_path / tail
+
+
+def test_migration_refuses_unfinished_legacy_reservations(monkeypatch, tmp_path):
+    from pp import data_paths
+    legacy, destination = tmp_path / 'legacy', tmp_path / 'new'
+    monkeypatch.setenv('PP_DATA_DIR', str(legacy))
+    monkeypatch.setattr(mcp_setup, 'mock_mode', lambda: False)
+    reservation = monthly.reserve('ask', .1)
+    try:
+        with pytest.raises(mcp_setup.SetupError):
+            data_paths.migrate(legacy, destination)
+        assert not list((destination / 'ledger').glob('????-??.json'))
+    finally:
+        monthly.settle(reservation, {'cost_usd': 0})
+        reservation.close()
