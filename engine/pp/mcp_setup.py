@@ -56,15 +56,23 @@ def error_payload(exc: Exception) -> dict:
             "internal_error" if isinstance(exc, KeyError) else
             "budget_exceeded" if isinstance(exc, budget.BudgetExceeded) else
             "panel_not_ready" if isinstance(exc, config.DataMissing) else "internal_error")
-    safe = exc if isinstance(exc, SetupError) else SetupError(code)
-    return {**getattr(exc,"decision_status",{}), "error": str(safe), "error_code": code, "code": code, "message": safe.message,
+    safe = SetupError(code) if isinstance(exc, providers.ProviderError) else exc if isinstance(exc, SetupError) else SetupError(code)
+    status=getattr(exc,'decision_status',{})
+    status={k:v for k,v in status.items() if k in {'requested_n','completed_n','failed_n','refused_n'} and type(v) is int and v>=0} if isinstance(status,dict) else {}
+    return {**status, "error": str(safe), "error_code": code, "code": code, "message": safe.message,
             "next_action": GUIDANCE[code][1], "free_alternative": FREE_ALTERNATIVE,
             "retryable": code in {"model_call_failed", "budget_exceeded"}}
 
 
 def mock_mode() -> bool:
     # A mock request must never silently turn into a paid request, even with keys present.
-    return _trial.get() or (os.environ.get("PP_LLM_PROVIDER") or "").strip().lower() == "mock"
+    if _trial.get():
+        return True
+    from . import providers
+    selected=providers._snapshot.get()
+    if selected is not None:
+        return selected.mode=='mock'
+    return (os.environ.get("PP_LLM_PROVIDER") or "").strip().lower()=='mock'
 
 
 def panel_ready() -> bool:

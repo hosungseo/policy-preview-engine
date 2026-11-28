@@ -85,3 +85,21 @@ def test_setup_does_not_misreport_anthropic_presence_for_openai(monkeypatch):
     assert setup['ready_by_kind']['review']
     assert not setup['keys']['anthropic_present']
     assert setup['keys']['openai_present']
+
+
+@pytest.mark.parametrize('surface',['cli','http'])
+def test_provider_errors_keep_human_guidance_at_public_boundaries(monkeypatch,tmp_path,capsys,surface):
+    from pp import cli,api
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv('PP_SENTENCE_PROVIDER','excluded-fixture-vendor')
+    if surface=='cli':
+        policy=tmp_path/'notice.md';policy.write_text('공개된 가상 접수 안내입니다.')
+        assert cli.main(['estimate',str(policy)])==2
+        text=capsys.readouterr().err
+    else:
+        with TestClient(api.create_app()) as client:
+            response=client.post('/estimate',json={'policy_text':'공개된 가상 접수 안내입니다.'})
+            assert response.status_code==400
+            text=response.json()['detail']
+    assert '원인:' in text and '할 일:' in text and '무료 대안:' in text
+    assert 'excluded-fixture-vendor' not in text

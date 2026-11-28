@@ -20,6 +20,7 @@ QUESTIONS['reversed']['criteria']=dict(reversed(list(QUESTIONS['reversed']['crit
 
 
 def requests(vendor):
+    law_check.verify_pin()
     selected=providers.resolve_config({'PP_SENTENCE_PROVIDER':vendor,'PP_DECISION_PROVIDER':'upstage' if vendor=='upstage' else 'none','PP_UPSTAGE_REGION':'kr'})
     system,prompt=prompts.review_lens('citizen','L001|가상 접수 안내\nL002|신청은 12월 1일까지 창구에서 받습니다.')
     jobs=[('react',prompts.REACT_SYSTEM+public_rules.SYSTEM_RULES,prompts.react_prompt(PERSON,NOTICE)),

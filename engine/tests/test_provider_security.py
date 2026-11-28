@@ -100,3 +100,13 @@ def test_provider_identity_cannot_send_auth_to_another_allowed_origin(monkeypatc
     monkeypatch.setattr(provider_http,'connection',lambda *a,**kw:pytest.fail('cross-origin auth forbidden'))
     with pytest.raises(providers.ProviderError,match='unsupported_endpoint'):
         provider_http.send(request,'request-key-canary',timeout=1)
+
+
+def test_pending_native_adapter_cannot_be_promoted_by_a_local_request(monkeypatch):
+    from dataclasses import replace
+    spec=providers.resolve_config({'PP_DECISION_PROVIDER':'openai'}).decision
+    spec=replace(spec,readiness='verified')
+    request=providers.PreparedRequest(spec,'decision',b'{}',0,1024,'')
+    monkeypatch.setattr(provider_http,'connection',lambda *a,**k:pytest.fail('pending contract cannot dispatch'))
+    with pytest.raises(providers.ProviderError,match='provider_contract_pending'):
+        provider_http.send(request,'fixture-key',timeout=1)

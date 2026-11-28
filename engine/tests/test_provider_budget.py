@@ -59,3 +59,25 @@ def test_usage_cannot_exceed_the_exact_prepared_cap():
                 budget.record_usage({'input_tokens':100,'output_tokens':101})
     assert ledger.stopped
     assert ledger.snapshot()['attempts'][0]['usage']['output_tokens']==101
+
+
+def test_exact_decimal_cap_allows_three_fitting_prepared_reservations():
+    from dataclasses import replace
+    spec=providers.resolve_config({}).decision
+    spec=replace(spec,price=providers.PriceSpec('test-boundary','.1','0'))
+    request=providers.PreparedRequest(spec,'decision',b'{}',0,1000,'')
+    ledger=budget.Budget(budget.Limits(max_cost_usd=.0003))
+    with ledger.scope():
+        for _ in range(3):
+            with ledger.attempt('jev:decision',[],prepared=request):
+                pass
+    assert ledger.snapshot()['calls']==3
+    assert ledger.snapshot()['cost_usd']==.0003
+
+
+def test_price_shim_uses_the_new_decision_selection(monkeypatch):
+    from pp import service
+    monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
+    monkeypatch.delenv('PP_JEV_PROVIDER',raising=False)
+    monkeypatch.setenv('PP_DECISION_PROVIDER','upstage')
+    assert service.model_prices()['jev']==(.1,0)

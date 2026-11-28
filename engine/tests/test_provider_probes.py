@@ -44,3 +44,10 @@ def test_probe_failure_keeps_settlement_evidence_and_stops(monkeypatch,tmp_path)
     assert report['budget']['cost_usd']>0
     assert report['error']['code']=='model_call_failed'
     assert 'fixture-probe-key' not in output.read_text()
+
+
+def test_probe_preparation_enforces_authored_law_prompt_pins(monkeypatch):
+    from pp import law_check,mcp_setup
+    monkeypatch.setattr(law_check,'verify_pin',lambda:(_ for _ in ()).throw(mcp_setup.SetupError('feature_disabled')))
+    with pytest.raises(mcp_setup.SetupError):
+        probes.estimate('anthropic')

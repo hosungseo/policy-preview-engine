@@ -152,3 +152,31 @@ def test_queued_review_uses_the_consented_provider_snapshot(fake_vendors,monkeyp
         assert all(r.spec.provider=='upstage' for r in fake_vendors)
     finally:
         release.set();jobs.close()
+
+
+def test_queued_mock_stays_keyless_after_paid_environment_change(tmp_path,monkeypatch):
+    import threading,time
+    monkeypatch.setenv('PP_DATA_DIR',str(tmp_path/'data'))
+    monkeypatch.setenv('PP_LLM_PROVIDER','mock')
+    monkeypatch.setattr(provider_http,'send',lambda *a,**kw:pytest.fail('free run must never dispatch'))
+    monkeypatch.setattr(service,'_api_transport',lambda *a,**kw:pytest.fail('free run must not prepare paid transport'))
+    release=threading.Event()
+    jobs=Jobs()
+    try:
+        blocker=jobs._pool.submit(lambda:release.wait(5))
+        quote=jobs.estimate(POLICY,kind='review',public_check=PUBLIC)
+        started=jobs.start_planned(plan_id=quote['plan_id'])
+        monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
+        monkeypatch.setenv('PP_SENTENCE_PROVIDER','excluded-fixture-vendor')
+        monkeypatch.setenv('ANTHROPIC_API_KEY','fixture-key-must-not-be-read')
+        release.set()
+        deadline=time.monotonic()+5
+        while jobs._runs[started['id']]['status'] not in {'completed','failed'} and time.monotonic()<deadline:
+            threading.Event().wait(.005)
+        state=jobs._runs[started['id']]
+        assert state['status']=='completed',state
+        assert state['result']['mode']=='mock'
+        assert state['result']['budget']['cost_usd']==0
+        assert not (tmp_path/'data'/'ledger').exists()
+    finally:
+        release.set();jobs.close()

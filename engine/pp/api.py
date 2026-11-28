@@ -74,7 +74,7 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
             return service.estimate(body.policy_text, body.sample, i_confirm_public=body.i_confirm_public,
                                     limits=body.limits, conditions=body.conditions, decision_sample=body.decision_sample, baseline=body.baseline)
         except mcp_setup.SetupError as e:
-            raise HTTPException(400, str(e)) from None
+            raise HTTPException(400, mcp_setup.error_payload(e)['error']) from None
 
     @app.post("/runs", status_code=202)
     def start(body: PolicyRequest, x_anthropic_api_key: str | None = Header(default=None),
@@ -93,7 +93,7 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
             return jobs.start(body.policy_text, body.sample, body.seed, keys, body.i_confirm_public,
                               body.limits, body.conditions, body.decision_sample, body.baseline)
         except mcp_setup.SetupError as e:
-            raise HTTPException(400, str(e)) from None
+            raise HTTPException(400, mcp_setup.error_payload(e)['error']) from None
 
     @app.get("/runs/{run_id}")
     def get(run_id: str):

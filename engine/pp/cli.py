@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except mcp_setup.SetupError as e:
         # Known local configuration errors contain no provider response or secret.
-        print(f"{public_rules.NOTICE}\nerror: {e}", file=sys.stderr)
+        print(f"{public_rules.NOTICE}\nerror: {mcp_setup.error_payload(e)['error']}", file=sys.stderr)
         return 2
     except (config.DataMissing, OSError, UnicodeDecodeError):
         print(public_rules.NOTICE + "\nerror: 파일·패널 자료 설정과 UTF-8 형식을 확인하세요.", file=sys.stderr)

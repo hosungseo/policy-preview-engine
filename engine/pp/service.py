@@ -410,4 +410,4 @@ def _paid_run(kind, settings, reservation=None, *, release_lock=True):
 
 def model_prices():
     """Public model rates; a request-local override supports offline accounting tests."""
-    return budget.price_overrides() or {"llm": model_rates.rates(active_model()), "jev": (jev.price_per_m_input(), 0.0)}
+    return budget.price_overrides() or {"llm": model_rates.rates(active_model()), "jev": tuple(map(float, providers.resolve_config().decision.price.rates()))}

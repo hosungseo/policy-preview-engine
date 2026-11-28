@@ -100,6 +100,7 @@ def send(request,key,*,timeout,anthropic_open=None):
     spec.require_contract()
     url=spec.origin+spec.path
     canonical=providers._model(spec.provider,spec.role,spec.model,spec.region or 'global',url if spec.provider=='local' else '')
+    canonical.require_contract()
     if (canonical.origin,canonical.path)!=(spec.origin,spec.path):
         raise providers.ProviderError('unsupported_endpoint')
     validate_url(url,local=spec.provider=='local')

@@ -9,6 +9,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor as _Executor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -156,7 +157,7 @@ class Budget:
             if saved.get("calls", 0) and "attempts" not in saved:
                 raise BudgetExceeded("budget attempt journal is missing; manual accounting is required")
             self.entries = saved.get("attempts", [])
-        self.spent = sum(e.get("cost_usd", e["reserved_usd"]) or 0 for e in self.entries)
+        self.spent = float(sum((Decimal(str(e.get("cost_usd", e["reserved_usd"]) or 0)) for e in self.entries),Decimal(0)))
         self.unknown = sum(e.get("status") != "known" for e in self.entries)
         self.unpriced = sum(e.get("reserved_usd") is None for e in self.entries)
 
@@ -235,13 +236,13 @@ class Budget:
                 spent = self.spent
                 cap = self.limits.max_cost_usd
                 if (self.stopped or len(self.entries) >= self.limits.max_calls or
-                    (cap is not None and (reserved is None or cli or spent + reserved > cap))):
+                    (cap is not None and (reserved is None or cli or Decimal(str(spent)) + Decimal(str(reserved)) > Decimal(str(cap))))):
                     self.stopped = True
                     raise BudgetExceeded("run limit reached or monetary cost cannot be bounded; use a new run or explicit limits")
                 entry = {"role": role, "reserved_usd": reserved, "status": "unknown", **(prepared.receipt() if prepared else {})}
                 self.entries.append(entry)
                 index = len(self.entries) - 1
-                self.spent += reserved or 0
+                self.spent = float(Decimal(str(self.spent)) + Decimal(str(reserved or 0)))
                 self.unknown += 1
                 self.unpriced += reserved is None
                 self._save(index)  # keep the reservation even after process death or timeout
@@ -268,7 +269,7 @@ class Budget:
                             if prepared and cost > reserved:
                                 entry["overrun"] = True
                                 self.stopped = True
-                            self.spent = math.fsum(e.get("cost_usd", e["reserved_usd"]) or 0 for e in self.entries)
+                            self.spent = float(sum((Decimal(str(e.get("cost_usd", e["reserved_usd"]) or 0)) for e in self.entries),Decimal(0)))
                             if self.limits.max_cost_usd is not None and self.spent >= self.limits.max_cost_usd and cost:
                                 self.stopped = True
                     self._save(index)
