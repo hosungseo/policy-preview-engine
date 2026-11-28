@@ -651,10 +651,29 @@ PROMPTS["review_first"] = PromptCopy(
     args={"policy_text": (ARGS["policy_text"], True)},
     steps=(Step("문안만 넣고 작성 의도·배경 설명은 넣지 마세요. " + ARGS["public_check"].description),
            Step("검토받기는 `estimate`에 `kind=\"review\"`로 넣어 예상·예약·보내는 곳을 보여 주고 동의를 받으세요.", needs="estimate"),
-           Step("`apply_fixes`로 받을 번호를 적용하세요. 번호를 빼고 다시 고치려면 `redo_from`에 앞서 만든 판 번호를 넣으세요.", needs="apply_fixes"),
-           Step("`check_intent`의 해제 이유는 사용자의 말을 그대로 옮기세요.", needs="check_intent"),
+           Step("동의를 받으면 `start_run`에 견적 번호를 넣고 `get_run`으로 완료를 확인하세요. 결과의 숫자 줄을 먼저 보여 주세요.", needs="start_run"),
+           Step("`apply_fixes`로 받을 번호를 적용하세요. 사용자가 자동 적용 가능한 것만 원하면 `accept=\"ready_all\"`을 쓰세요. 번호를 빼고 다시 고치려면 `redo_from`에 앞서 만든 판 번호를 넣으세요.", needs="apply_fixes"),
+           Step("취지 확인에 열린 항목이 있으면 값을 되돌리거나 허용된 해제 종류를 확인하세요. `check_intent`의 해제 이유는 사용자의 말을 그대로 옮기세요.", needs="check_intent"),
+           Step("수정안은 `estimate`에 판 번호와 `kind=\"review\"`로 넣어 새 비용부터 확인하세요. 멈춤 판단과 남은 지적을 보여 주고 `save_review`로 저장하세요.", needs="save_review"),
            Step(REVIEW_LEGAL_NOTICE)), next_step=REVIEW_NEXT["estimate"], notice=False)
 for _key, _prompt in list(PROMPTS.items()):
     from dataclasses import replace as _replace
     PROMPTS[_key] = _replace(_prompt, next_step=_prompt.next_step.replace("다음 단계:", "다음 할 일:"))
-GUIDE_START += '\n내 문안 검토받기: "이 공고문 검토받아 줘"라고 말하세요.\n' + REVIEW_LEGAL_NOTICE + '\n'
+GUIDE_START += """
+## 무료 예시 다음: 내 문안 검토받기
+- "이 공고문 검토받아 줘": 공개 여부를 확인하고 비용·예약액·보내는 곳을 본 뒤 동의하면 검토합니다.
+- "2, 4번 받아 줘": 번호로 고칩니다. 자동 적용 가능한 것만 원하면 "바로 고칠 것만 받아 줘"라고 하세요.
+- "정책 내용 바뀐 데 없는지 봐 줘": 원문과 수정안의 값·줄을 무료로 대조합니다. 뜻이 같다는 보증은 아닙니다.
+- 열린 항목은 값을 되돌리거나 사용자가 말한 확인 이유를 그대로 남겨 해제합니다. 이유를 대신 만들지 않습니다.
+- "수정안 검토받아 줘": 새 비용을 확인하고 같은 다섯 관점에 다시 검토받습니다.
+- 멈춰도 되는지는 열린 지적·취지 항목·근거 차이를 함께 봅니다. "저장해 줘"로 기록을 보관하세요.
+- 고치기·취지 확인·저장은 무료입니다. 검토는 건당 1만 원·월 5만 원 기본 상한과 예약 후 정산을 따릅니다.
+- 돈을 쓰지 않고 흐름만 보는 체험에서는 숫자·문장이 가짜이며 장부에 적지 않습니다.
+
+## 꼭 알아 둘 것: 검토받기
+이미 공개됐거나 가상인 문안만 넣으세요. 재게시 전 수정본에도 미발표 결정·개인정보를 넣지 마세요.
+문안을 대화에 붙이면 쓰는 AI 앱에도 전달됩니다. 엔진의 자동 가리기가 모두 찾는 것은 아닙니다.
+법률 자문이 아니며, 소속 기관 보안지침이 우선합니다.
+실행 번호는 사라지지만 검토 기록은 내 컴퓨터에 남습니다. 필요한 기록은 파일로 저장하세요.
+다음 할 일: "무료 예시 보여 줘"라고 말한 뒤 공개·가상 문안으로 검토받기를 시작하세요.
+"""

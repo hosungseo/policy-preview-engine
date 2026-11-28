@@ -13,11 +13,11 @@ from . import attribution, budget, bundle_db, config, llm, personas, public_rule
 
 TRIAL_LABEL = "체험(모의) 결과"
 TRIAL_NOTICE = "실제 여론이 아닙니다. 구조만 보여 주는 0원 체험입니다. 숫자·문장은 가짜이며, 실제 결과에는 API 키와 합성 인물 자료가 필요합니다."
-FREE_ALTERNATIVE = "try_example으로 키·패널 없이 무료 예시를 볼 수 있습니다."
+FREE_ALTERNATIVE = '"무료 예시 보여 줘"라고 말하면 키·패널 없이 0원으로 볼 수 있습니다.'
 _trial = ContextVar("pp_trial", default=False)
 _panel = ContextVar("pp_trial_panel", default=None)
 GUIDANCE = {
-    "missing_model_key": ("실제 실행용 Anthropic API 키가 없습니다.", "서버 환경변수 ANTHROPIC_API_KEY를 설정하고 클라이언트를 다시 켜세요."),
+    "missing_model_key": ("실제 실행용 Anthropic API 키가 없습니다.", '유료 실행이 필요할 때 설치 담당자에게 Anthropic 키 연결(ANTHROPIC_API_KEY)을 부탁하세요. Desktop에서는 무료 예시를 계속 보고, 유료 실행은 키를 설정한 터미널의 Claude Code나 Codex에서 하세요. README의 선택 설정을 따르고 키는 대화창이나 Desktop 설정 파일에 적지 마세요.'),
     "panel_not_ready": ("실제 실행에 필요한 합성 인물 자료가 없습니다.", "python engine/scripts/build_panel_from_nemotron.py로 패널을 준비하세요."),
     "input_rejected": ("입력 문안 또는 형식이 실행 규칙에 맞지 않습니다.", "표시된 낱말이나 입력 항목을 고쳐 다시 비용을 확인하세요."),
     "invalid_region": ("권역값이 맞지 않습니다.", "권역을 " + ", ".join(sorted(set(config.REGION_OF.values()))) + " 중에서 골라 무료 재집계를 다시 요청하세요."),
@@ -161,7 +161,7 @@ def check_setup() -> dict:
     except SetupError as exc:
         ledger = {"available": False, **error_payload(exc)}
         problems.append(error_payload(exc))
-    return public_rules.envelope({"ledger": ledger,
+    data = public_rules.envelope({"ledger": ledger,
         "budget_advice": "전용 API 키와 제공자 콘솔의 월 지출 한도를 함께 설정하세요. ppservice는 별도 장부이므로 키를 나누세요.",
         "mode": "mock" if mock else "real", "ready": mock or (key and panel),
         "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": mock or key},
@@ -172,9 +172,14 @@ def check_setup() -> dict:
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
                     "message": "무료 체험은 명료성 API를 호출하지 않습니다." if mock else "TYPESAFE_API_KEY가 있으면 선택적 명료성 점검을 합니다."},
         "free_trial_available": examples,
-        "message": "무료 체험을 바로 시작할 수 있습니다." if mock else "실제 실행 준비 상태를 확인했습니다.",
-        "next_action": "try_example으로 무료 예시를 보세요." if mock or problems else "estimate로 예상 비용을 확인하세요.",
+        "message": '무료 예시는 지금 가능: "무료 예시 보여 줘"라고 말하세요. 유료 설정은 나중: 내 문안으로 실행할 때만 준비하세요.',
+        "paid_setup": {"ready": mock or (key and panel), "message": "검토 → 번호로 고치기(무료) → 취지 확인·사용자 이유로 해제(무료) → 수정안 재검토(새 견적) → 멈춤·저장. 건당·월 상한은 장부에서 확인하세요."},
+        'next_action': '다음 할 일: "무료 예시 보여 줘"라고 말하세요.' if mock or problems else '다음 할 일: "이 공고문 검토받아 줘"라고 말하면 비용부터 보여 드립니다.',
         "problems": problems})
+    data['summary'] = dict(text='\n'.join(['설정 확인이며 분석 결과가 아닙니다.', data['message'], data['paid_setup']['message'],
+        data['review']['message'], ledger.get('notice', '월 장부와 비용 상한은 유료 실행 전에 확인하세요.'),
+        data['next_action']]))
+    return data
 
 
 from .archived_examples import EXAMPLES

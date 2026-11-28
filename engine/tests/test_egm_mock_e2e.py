@@ -66,7 +66,10 @@ async def call(session, name, args=None, code=None, summary=True):
             assert "summary" in data, data
         if summary and "summary" in data:
             text = data["summary"]["text"]
-            assert text.startswith(mcp_setup.TRIAL_NOTICE), text
+            if name == "check_setup":
+                assert text.startswith("설정 확인이며 분석 결과가 아닙니다."), text
+            else:
+                assert text.startswith(mcp_setup.TRIAL_NOTICE), text
             assert text.splitlines()[-1].startswith("다음 할 일:"), text
             assert not numbers_copy.violations(text), numbers_copy.violations(text)
     return data
