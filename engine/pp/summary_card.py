@@ -189,7 +189,10 @@ def review_response(data, index=None):
     mock = data.get("mode", (index or {}).get("mode", "mock")) == "mock"
     head = [mcp_setup.TRIAL_NOTICE] if mock else []
     following = mcp_copy.REVIEW_NEXT["continue"]
-    if data.get("plan_id"):
+    if data.get("kind") == "review" and data.get("status") in {"queued", "running"}:
+        head += [f"검토 실행 1건 · 완료 단계 {data.get('progress', {}).get('completed_stages', 0)}개"]
+        following = mcp_copy.REVIEW_NEXT["poll"]
+    elif data.get("plan_id"):
         cost = data["estimated_cost_usd"]
         head += ["비용 견적이며 검토 결과가 아닙니다.",
                  f"예상 {cost['mid'] * 1600:.0f}원 · 예약 {cost['high'] * 1600:.0f}원",

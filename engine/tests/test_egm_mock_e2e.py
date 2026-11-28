@@ -62,6 +62,8 @@ async def call(session, name, args=None, code=None, summary=True):
         assert response.isError and data["code"] == code, data
     else:
         assert not response.isError, data
+        if summary and data.get("kind") == "review":
+            assert "summary" in data, data
         if summary and "summary" in data:
             text = data["summary"]["text"]
             assert text.startswith(mcp_setup.TRIAL_NOTICE), text

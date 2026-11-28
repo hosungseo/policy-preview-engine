@@ -76,6 +76,7 @@ class ReviewExperience:
             record.data["pending_runs"].append(dict(run_id=run_id, kind="review", version_id=version_id, pid=os.getpid(), at=case.now()))
         initial = dict(id=run_id, kind="review", case_id=case.identity(version_id)[0], version_id=version_id, status="queued", mode="mock",
                        trial_notice=mcp_setup.TRIAL_NOTICE, estimate=self._plans.items[plan_id]["quote"])
+        initial = summary_card.review_response(initial)
         self._runs[run_id] = initial
         self._plans.items[plan_id]["run_id"] = run_id
         try:

@@ -79,7 +79,7 @@ class Jobs(ReviewExperience, RunExperience):
             if state["status"] == "completed":
                 state["result"] = self.get_artifact(state["result"]["id"])["result"]
                 state["summary"] = state["result"]["summary"]
-            return state
+            return summary_card.review_response(state) if state["status"] in {"queued", "running"} else state
         if state["status"] == "completed":
             state["save_notice"] = summary_card.SAVE_NOTICE.format(run_id=run_id)
         return summary_card.response(state) if view == "summary" else state
