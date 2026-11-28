@@ -7,6 +7,8 @@ from .. import budget, llm, provider_safety, providers
 
 
 def prepare(spec, task, system, prompt, limits=None):
+    from .. import paid_boundary
+    system,prompt=paid_boundary.mask_text(system),paid_boundary.mask_text(prompt)
     spec.require_contract()
     override=(budget.price_overrides() or {}).get('llm')
     if override is not None:

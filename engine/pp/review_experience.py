@@ -74,7 +74,7 @@ class ReviewExperience:
             quote, settings = estimate(policy_text, from_id=from_id, public_check=public_check, lenses=lenses, limits=limits)
         plan_id = uuid4().hex
         with self._lock:
-            self._plans.items[plan_id] = dict(settings=settings, environment=environment(service.Credentials.from_env()), run_id=None, quote=quote)
+            self._plans.items[plan_id] = dict(settings=settings, environment=environment(service.Credentials.from_env(),kind), run_id=None, quote=quote)
         quote = {**quote, "plan_id": plan_id}
         return summary_card.review_response(quote)
 

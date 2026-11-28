@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -36,6 +37,15 @@ class RequestError(mcp_setup.SetupError):
         super().__init__(code, message)
 
 
+_request_credentials=ContextVar('pp_credentials',default=None)
+
+@contextmanager
+def use_credentials(credentials):
+    token=_request_credentials.set(credentials)
+    try:yield
+    finally:_request_credentials.reset(token)
+
+
 @dataclass(frozen=True)
 class Credentials:
     anthropic: str = field(default="", repr=False)
@@ -48,6 +58,7 @@ class Credentials:
 
     @classmethod
     def from_env(cls):
+        if _request_credentials.get() is not None:return _request_credentials.get()
         if mcp_setup.mock_mode():
             return cls()
         return cls(*(os.environ.get(name, "") for name in (
@@ -242,11 +253,11 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
     inputs = provenance.execution_inputs(
         {"text": policy_text, "public_confirmed": i_confirm_public},
         source, sampling_inputs, asdict(limits),
-        models={"provider": "mock" if mcp_setup.mock_mode() else "anthropic", "model": "mock" if mcp_setup.mock_mode() else active_model(),
+        models={"provider": "mock" if mcp_setup.mock_mode() else providers.resolve_config().sentence.provider, "model": "mock" if mcp_setup.mock_mode() else active_model(),
                 "distribution_provider": decision["provider"], "distribution_model": decision["model"],
                 "distribution_fallback": decision["fallback"],
                 "clarity_provider": "typesafe" if credentials.typesafe and not mcp_setup.mock_mode() else None,
-                "clarity_model": (os.environ.get("PP_JEV_MODEL") or "jev-latest") if credentials.typesafe and not mcp_setup.mock_mode() else None})
+                "clarity_model": "jev-latest" if credentials.typesafe and not mcp_setup.mock_mode() else None})
     if baseline:
         inputs["baseline"] = baseline
     selection_receipt = sampled["selection"]
@@ -387,6 +398,7 @@ def _paid_run(kind, settings, reservation=None, *, release_lock=True):
     try:
         ledger = budget.Budget(limits, reservation.path if reservation else None,
                                lock_handle=reservation.handle if reservation else None)
+        ledger.monthly_reserved=reservation is not None
         with providers.use_config(), ledger.scope(), budget.use_prices(model_prices()):
             yield ledger
     except BaseException as exc:

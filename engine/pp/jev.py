@@ -57,9 +57,8 @@ def use_key(key):
     """Request-local TypeSafe credentials, without environment or disk fallback."""
     token = _request_key.set(key)
     selected_token = None
-    if _decision_config.get() is not None:
-        from . import providers
-        selected_token = _decision_config.set(providers._model('typesafe','decision'))
+    from . import providers
+    selected_token = _decision_config.set(providers._model('typesafe','decision'))
     try:
         yield
     finally:
@@ -166,10 +165,9 @@ def provider() -> str:
         return "api" if name in {"typesafe","local"} else name
     if _request_key.get() is not None:
         return "api"
-    explicit = _env("PP_JEV_PROVIDER")
-    if explicit:
-        return explicit.lower()
-    return "mock" if _env("PP_LLM_PROVIDER").lower() == "mock" else "api" if _env("PP_JEV_URL") else "upstage"
+    from . import providers
+    name=providers.resolve_config().decision.provider
+    return 'api' if name in {'typesafe','local'} else name
 
 
 def model() -> str:
@@ -198,19 +196,10 @@ def upstage_base_url() -> str:
 
     An unknown region or a base that is not an https URL is an error, never a silent fallback.
     """
-    explicit = _env("UPSTAGE_BASE_URL")
-    if explicit:
-        parsed = urllib.parse.urlparse(explicit)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise JevError("UPSTAGE_BASE_URL must be an https:// URL such as https://kr.api.upstage.ai/v1")
-        return explicit.rstrip("/")
-    raw = _env("PP_UPSTAGE_REGION")
-    if not raw:
-        return UPSTAGE_REGIONS["global"]
-    region = raw.lower()
-    if region not in UPSTAGE_REGIONS:
-        raise JevError(f"PP_UPSTAGE_REGION={raw!r} is not supported; use one of {sorted(UPSTAGE_REGIONS)} or leave it empty")
-    return UPSTAGE_REGIONS[region]
+    from . import providers
+    spec=providers.resolve_config().decision
+    if spec.provider!='upstage':raise providers.ProviderError('unsupported_provider')
+    return spec.origin+'/v1'
 
 
 def upstage_is_korean_region() -> bool:
@@ -372,10 +361,12 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
     """One System One call: a state plus a map of typed questions -> typed answers.
     Usage (calls, input tokens, seconds, cache hits) is tallied under `label`.
     cache=False always asks the model (used when measuring repeatability)."""
-    if _decision_config.get() is None and _env('PP_DECISION_PROVIDER') and _request_key.get() is None:
+    if _decision_config.get() is None and provider()!='mock':
         from .service import Credentials
         with ask_transport(Credentials.from_env()):
             return evaluate(state,questions,label=label,cache=cache,retries=retries,timeout=timeout)
+    from . import paid_boundary
+    state,questions=paid_boundary.mask_payload(state),paid_boundary.mask_payload(questions)
     started = time.time()
     if provider() == "mock":
         base = json.dumps(state, ensure_ascii=False, sort_keys=True)
@@ -393,6 +384,8 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
         budget.check_output(json.dumps(result, ensure_ascii=False))
         return result
     if _decision_config.get() is not None:
+        _decision_config.get().require_contract()
+        paid_boundary.require_reservation()
         from .provider_adapters import native_decision
         from . import providers
         spec = _decision_config.get()
@@ -400,6 +393,8 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
         if _request_key.get() is not None:
             from .service import Credentials
             credentials = Credentials(typesafe=_request_key.get())
+        from dataclasses import replace
+        credentials.require('decision',replace(providers.resolve_config(),decision=spec))
         retries = budget.retries_limit(retries)
         for attempt in range(retries+1):
             try:
@@ -420,54 +415,4 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
                         raise JevError('decision_incomplete') from None
                     raise JevError(code if code in {'model_opt_in_required'} or code.startswith('provider_http_') else 'decision_incomplete') from None
                 time.sleep(min(2*(attempt+1),30))
-    if provider()=="upstage" and urllib.parse.urlsplit(api_url()).hostname=="kr.api.upstage.ai":
-        raise JevError("provider_region_unavailable")
-    is_custom = custom_endpoint()
-    key = _env("PP_JEV_API_KEY") or None if is_custom else api_key()
-    if not key and not is_custom:
-        name = "UPSTAGE_API_KEY" if provider() == "upstage" else "TYPESAFE_API_KEY"
-        raise JevError(f"{name} is not set")
-    body = json.dumps({"state": state, "model": model(), "questions": questions}, ensure_ascii=False).encode("utf-8")
-    use_cache = cache and cache_enabled()
-    # The response belongs to a particular service as well as its body.  This prevents an answer
-    # cached from TypeSafe (or a custom server) from satisfying an identical Solar Decide request.
-    cache_key = hashlib.sha256(api_url().encode("utf-8") + b"\0" + body).hexdigest()
-    if use_cache:
-        hit = _cache_get(cache_key)
-        if hit is not None:
-            _record(label, 0, 0.0, cached=True)
-            return provider_safety.decision(hit, questions, (key,))
-    last: Exception | None = None
-    retries = budget.retries_limit(retries)
-    for attempt in range(retries + 1):
-        headers = {"Content-Type": "application/json", "User-Agent": "policy-preview/0.1"}
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
-        try:
-            _limiter.wait()
-            with budget.attempt(f"jev:{label}", [state, questions]):
-                out = provider_safety.decision(json.loads(net.post(api_url(), body, headers=headers, timeout=timeout)), questions, (key,))
-                budget.record_usage(out.get("usage"))
-            budget.check_output(json.dumps(out, ensure_ascii=False))
-            missing = set(questions) - set(out.get("answers", {}))
-            if missing:
-                raise JevError("provider_answers_missing")
-            _record(label, int((out.get("usage") or {}).get("input_tokens") or 0), time.time() - started)
-            if use_cache:
-                _cache_put(cache_key, out)
-            return out
-        except net.HTTPError as e:
-            last = e
-            if e.code == 429 or e.code >= 500:
-                time.sleep(_retry_wait(e.headers, attempt))
-                continue
-            if e.code == 403 and provider() == "upstage" and b"model_opt_in_required" in (e.body or b""):
-                # From 2026-12-23 (KST) both Solar Decide models need the organization owner's beta-terms consent.
-                raise JevError("HTTP 403 model_opt_in_required: the Upstage organization owner must agree to the "
-                               "beta model terms at https://console.upstage.ai/model-access before "
-                               f"{model() if model() in UPSTAGE_DECIDE_MODELS else 'Solar Decide'} can be used") from None
-            raise JevError(f"provider_http_{e.code}") from None
-        except (net.NetError, JevError, ValueError, TypeError) as e:
-            last = e
-            time.sleep(2 * (attempt + 1))
-    raise JevError("provider_call_failed") from None
+    raise JevError('unsupported_provider')

@@ -37,7 +37,7 @@ def _send(method: str, url: str, **kw) -> bytes:
     if not url.startswith(("https://", "http://")):
         raise NetError("unsupported_url")
     try:
-        resp = httpx.request(method, url, follow_redirects=False, **kw)
+        resp = httpx.request(method, url, follow_redirects=False, trust_env=False, **kw)
     except (httpx.HTTPError, ValueError):
         raise NetError("provider_connection_failed") from None
     if resp.status_code >= 300:

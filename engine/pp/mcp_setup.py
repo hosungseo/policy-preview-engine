@@ -90,7 +90,7 @@ def preflight(credentials, kind="ask") -> None:
         credentials.require(resolved=selected)
         if kind == 'ask':
             selected.decision.require_contract()
-            if (selected.decision.provider not in {'typesafe','local','none','mock'} and (selected.decision_explicit or credentials.key_for(selected.decision.provider))) or os.environ.get('PP_DECISION_PROVIDER') == 'typesafe':
+            if selected.decision.provider not in {'local','none','mock'} and (selected.decision_explicit or credentials.key_for(selected.decision.provider)):
                 credentials.require('decision', selected)
         if kind == "ask" and not panel_ready():
             from .service import RequestError

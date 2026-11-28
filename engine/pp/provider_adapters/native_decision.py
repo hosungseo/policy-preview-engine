@@ -5,6 +5,8 @@ from .. import providers, provider_http, decision, budget
 
 
 def prepare(spec,state,questions):
+    from .. import paid_boundary
+    state,questions=paid_boundary.mask_payload(state),paid_boundary.mask_payload(questions)
     spec.require_contract()
     if spec.provider not in {'typesafe','upstage','local'}:
         raise providers.ProviderError('provider_contract_pending')
