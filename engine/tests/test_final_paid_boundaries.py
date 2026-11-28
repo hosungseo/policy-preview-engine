@@ -81,12 +81,16 @@ def test_ppservice_paid_stays_off_even_with_operator_flag_without_consent(monkey
         with pytest.raises(mcp_setup.SetupError):paid.require()
 
 
-def test_review_plan_ignores_unrelated_pending_decision(monkeypatch):
+@pytest.mark.parametrize('kind',['review','law_check'])
+@pytest.mark.parametrize('decision,region',[('openai','global'),('upstage','kr'),('upstage','global'),('typesafe','global')])
+def test_review_plan_ignores_unrelated_pending_decision(monkeypatch,kind,decision,region):
     from pp.jobs import Jobs
     from test_egm_mock_e2e import PUBLIC
-    monkeypatch.setenv('PP_DECISION_PROVIDER','openai')
+    monkeypatch.setenv('PP_DECISION_PROVIDER',decision)
+    monkeypatch.setenv('PP_UPSTAGE_REGION',region)
+    monkeypatch.setenv('PP_EGM_LAWCHECK','1')
     jobs=Jobs()
-    try:assert jobs.estimate('가상 공개 접수 안내입니다.',kind='review',public_check=PUBLIC)['plan_id']
+    try:assert jobs.estimate('가상 공개 접수 안내입니다.',kind=kind,public_check=PUBLIC)['plan_id']
     finally:jobs.close()
 
 
