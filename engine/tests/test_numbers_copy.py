@@ -327,7 +327,7 @@ def test_results_without_numbers_show_no_numbers_block():
     result = archived_examples.load("subway-free-ride")
     result.pop("overall")
     card = summary_card.build(result, "archive")
-    assert "numbers" not in card and nc.BANNER not in card["text"] and summary_card.MORE_NUMBERS not in card["text"]
+    assert "numbers" not in card and nc.BANNER in card["text"] and summary_card.MORE_NUMBERS not in card["text"]
 
 
 def test_example_result_summary_carries_numbers_once_the_archive_has_them(monkeypatch):

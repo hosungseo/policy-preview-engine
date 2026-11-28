@@ -60,6 +60,16 @@ def use_key(key):
         _request_key.reset(token)
 
 
+@contextmanager
+def ask_transport(credentials):
+    """One request-local routing rule for quotes, planning and actual ask calls."""
+    from . import mcp_setup
+    mock = mcp_setup.mock_mode()
+    key = None if mock or provider() in {'upstage', 'mock'} else credentials.typesafe
+    with use_key(key), use_mock(mock):
+        yield
+
+
 class RateLimiter:
     """Spaces calls evenly across threads so a run stays under the API limit (1,200 requests/min)
     however many workers it uses and however long each call takes."""

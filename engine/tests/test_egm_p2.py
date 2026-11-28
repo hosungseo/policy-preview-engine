@@ -89,7 +89,7 @@ def fake_run(monkeypatch):
     monkeypatch.setattr(mcp_setup, "preflight", lambda *a, **k: None)
 
 
-@pytest.mark.parametrize("path", ["mcp_planned", "mcp_direct", "http", "cli"])
+@pytest.mark.parametrize("path", ["mcp_planned", "legacy_internal", "http", "cli"])
 def test_four_public_paths_reserve_once(monkeypatch, tmp_path, path):
     fake_run(monkeypatch)
     if path == "cli":
@@ -111,7 +111,8 @@ def test_four_public_paths_reserve_once(monkeypatch, tmp_path, path):
             if path == "mcp_planned":
                 plan = (await server.call_tool("estimate", args)).structuredContent
                 args = {"plan_id": plan["plan_id"]}
-            first = (await server.call_tool("start_run", args)).structuredContent
+            first = (jobs.start_planned(**args) if path == "legacy_internal" else
+                     (await server.call_tool("start_run", args)).structuredContent)
             assert first["status"] == "queued", first
             if path == "mcp_planned":
                 again = (await server.call_tool("start_run", args)).structuredContent

@@ -17,6 +17,7 @@ FREE_ALTERNATIVE = '"무료 예시 보여 줘"라고 말하면 키·패널 없�
 _trial = ContextVar("pp_trial", default=False)
 _panel = ContextVar("pp_trial_panel", default=None)
 GUIDANCE = {
+    "estimate_required": ("먼저 비용 견적과 동의가 필요합니다.", "estimate로 비용과 보내는 곳을 확인하고 동의한 뒤 plan_id로 실행하세요."),
     "missing_model_key": ("실제 실행용 Anthropic API 키가 없습니다.", '유료 실행이 필요할 때 설치 담당자에게 Anthropic 키 연결(ANTHROPIC_API_KEY)을 부탁하세요. Desktop에서는 무료 예시를 계속 보고, 유료 실행은 키를 설정한 터미널의 Claude Code나 Codex에서 하세요. README의 선택 설정을 따르고 키는 대화창이나 Desktop 설정 파일에 적지 마세요.'),
     "panel_not_ready": ("실제 실행에 필요한 합성 인물 자료가 없습니다.", "python engine/scripts/build_panel_from_nemotron.py로 패널을 준비하세요."),
     "input_rejected": ("입력 문안 또는 형식이 실행 규칙에 맞지 않습니다.", "표시된 낱말이나 입력 항목을 고쳐 다시 비용을 확인하세요."),
@@ -161,10 +162,16 @@ def check_setup() -> dict:
     except SetupError as exc:
         ledger = {"available": False, **error_payload(exc)}
         problems.append(error_payload(exc))
-    data = public_rules.envelope({"ledger": ledger,
+    from . import law_check
+    try:
+        law_check.enabled()
+        law_ready = mock or key
+    except SetupError:
+        law_ready = False
+    data = public_rules.envelope({"law_check": {"ready": law_ready, "message": "근거 대조는 PP_EGM_LAWCHECK=1과 소스 체크아웃 또는 PP_LAW_CHECK_DIR의 고정 자료가 필요합니다. 기본 uvx·wheel 설치에서는 비활성입니다."}, "ledger": ledger,
         "budget_advice": "전용 API 키와 제공자 콘솔의 월 지출 한도를 함께 설정하세요. ppservice는 별도 장부이므로 키를 나누세요.",
         "mode": "mock" if mock else "real", "ready": mock or (key and panel),
-        "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": mock or key},
+        "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": law_ready},
         "review": {"execution_available": True, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
                    "message": "검토받기는 합성 인물 자료 없이 Anthropic API 키로 실행합니다. 해외 서버로 가린 문안을 보냅니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
         "keys": {"anthropic_present": key, "typesafe_present": bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())},
@@ -195,6 +202,7 @@ def try_example(example: str = "subway-free-ride") -> dict:
         raise SetupError("input_rejected", "이 문안의 보관 결과는 없습니다. " + " / ".join(f"{key}({mcp_copy.EXAMPLES[key].title})" for key in EXAMPLES))
     result = archived_examples.load(example)
     return public_rules.envelope({"status": "completed", "mode": "archived", "result_label": result["result_label"],
-        "review_example": dict(archived_examples.REVIEW_EXAMPLES[0]),
+        "review_example": {k: v.replace("(가상 공고, 오너 승인 대기)", "(가상 공고)") if isinstance(v, str) else v
+                           for k, v in archived_examples.REVIEW_EXAMPLES[0].items() if k != "approval_status"},
         "example": example, "cost_usd": 0, "result": result,
         "available_examples": [{"id": key, "title": mcp_copy.EXAMPLES[key].title} for key in EXAMPLES]})

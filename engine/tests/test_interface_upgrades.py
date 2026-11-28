@@ -33,7 +33,8 @@ def test_http_and_mcp_keep_all_upgrade_evidence(fake_models):
     jobs = Jobs()
     server = mcp.create_server(jobs)
     try:
-        started = asyncio.run(server.call_tool("start_run", {"policy_text": POLICY, "sample": 12}))
+        quote = asyncio.run(server.call_tool("estimate", {"policy_text": POLICY, "sample": 12}))
+        started = asyncio.run(server.call_tool("start_run", {"plan_id": quote.structuredContent["plan_id"]}))
         state = wait_job(jobs.get, started.structuredContent["id"])
         got = asyncio.run(server.call_tool("get_run", {"id": state["id"], "view": "full"}))
         evidence(got.structuredContent["result"])

@@ -125,6 +125,7 @@ class ReviewExperience:
         with self._lock:
             self._runs[run_id].update(status="running", stage="preparing")
             self._started_at[run_id] = monotonic()
+        failure = None
         try:
             law = settings['kind'] == 'law_check'
             if not law and settings["prompt_hash"] != prompts.review_fingerprint():
@@ -161,7 +162,7 @@ class ReviewExperience:
                 self._runs[run_id].update(status="completed", result=result)
         except Exception as exc:
             with self._lock:
-                self._runs[run_id].update(status="failed", **mcp_setup.error_payload(exc))
+                failure = mcp_setup.error_payload(exc)
                 if hasattr(exc, "budget_snapshot"):
                     self._runs[run_id]["budget"] = exc.budget_snapshot
                 with case.locked(version_id) as record:
@@ -178,6 +179,8 @@ class ReviewExperience:
                     reservation.close()
             with self._lock:
                 self._run_locks.pop(run_id, None)
+                if failure is not None:
+                    self._runs[run_id].update(status="failed", **failure)
 
     def _store_law(self, record, result, run_id, version_id):
         result.update(id=f"{record.data['id']}.law{len(record.data['law_checks']) + 1}", case_id=record.data['id'], version_id=version_id, run_id=run_id)

@@ -13,7 +13,7 @@ import re
 import time
 from uuid import uuid4
 
-from . import config, filelock_util, mcp_setup
+from . import config, filelock_util, mcp_setup, public_rules
 
 KST = timezone(timedelta(hours=9))
 # Handles include queued work, not just workers currently executing a call.
@@ -33,8 +33,7 @@ def _root():
 
 
 def _unavailable(path=None):
-    location = str(path or _root())
-    return mcp_setup.SetupError("ledger_unavailable", f"비용 장부를 읽거나 쓸 수 없습니다: {location}. 지우면 그 달 기록이 사라집니다.")
+    return mcp_setup.SetupError("ledger_unavailable", "비용 장부를 읽거나 쓸 수 없습니다. 설치 담당자에게 데이터 폴더 접근 권한을 확인하세요. 지우면 그 달 기록이 사라집니다.")
 
 
 def settings():
@@ -173,6 +172,7 @@ def quote(data, usd, case_id=None):
     expected = Decimal(str(data["estimated_cost_usd"]["mid"])) * Decimal(str(rate))
     data["estimated_cost_krw"] = dict(mid=int(expected.to_integral_value(rounding=ROUND_HALF_UP)),
                                      high=krw(data["estimated_cost_usd"]["high"], rate))
+    data["cap_notice"] = public_rules.CAP_NOTICE
     data["reservation_krw"] = krw(usd, rate)
     data["cap_check"] = cap_check(usd, case_id or ("new-case" if data.get("kind") in {"review", "law_check", "reask"} else None))
     return data

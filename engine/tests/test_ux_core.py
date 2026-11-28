@@ -272,7 +272,7 @@ def test_conditions_work_across_mcp_http_and_cli_and_update_input_hash(fake_mode
             est = await server.call_tool("estimate", {"policy_text": POLICY, "sample": 12, "conditions": conds})
             assert not est.isError
             assert est.structuredContent["target_conditions"][0]["name"] == "70세 이상 어르신"
-            started = await server.call_tool("start_run", {"policy_text": POLICY, "sample": 12, "conditions": conds})
+            started = await server.call_tool("start_run", {"plan_id": est.structuredContent["plan_id"]})
             assert not started.isError
             done = wait_job(jobs.get, started.structuredContent["id"])
             got = await server.call_tool("get_run", {"id": done["id"], "view": "full"})

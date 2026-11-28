@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from . import service
+from . import service, public_rules
 
 
 def save_case(value, path=None):
@@ -18,7 +18,7 @@ def save_case(value, path=None):
             from . import monthly, recipients, mcp_setup
             audit = record.directory / 'releases.jsonl'
             data = dict(case=index, artifacts=artifacts, human_check="실제 사람 확인 전",
-                        releases=[json.loads(line) for line in audit.read_text().splitlines()] if audit.exists() else [],
+                        releases=[json.loads(line) for line in audit.read_text(encoding="utf-8").splitlines()] if audit.exists() else [],
                         recipients=recipients.review(index['mode'] == 'mock'), legal_notice=mcp_copy.REVIEW_LEGAL_NOTICE)
             for artifact in artifacts.values():
                 for recipient in artifact.get('recipients', []):
@@ -149,7 +149,7 @@ def presentation(data):
     counts = latest.get('counts', {})
     current_intent = next((artifacts[r['id']] for r in reversed(index['intents'])
                            if r['version_id'] == index['state']['latest_version']), {})
-    text = [mcp_copy.REVIEW_LEGAL_NOTICE, '실제 사람 확인 전',
+    text = [mcp_copy.REVIEW_LEGAL_NOTICE, public_rules.NOTICE, '실제 사람 확인 전',
             f"막아야 할 것 {counts.get('block', 0)}건 · 고치면 좋은 것 {counts.get('fix', 0)}건 · 있으면 좋은 것 {counts.get('nice', 0)}건",
             f"판 {len(index['versions'])}개 · 검토 {len(reviews)}회 · 결정 {len(index['decisions'])}건",
             f"검토·근거의 열린 막아야 할 것 {index['state']['open_blocks']}건 · 열린 B5 {index['state']['open_b5']}건",
@@ -201,7 +201,7 @@ def presentation(data):
                     text.append('  ' + {'notice_quote': '공고 원문', 'law_quote': '근거 원문', 'suggested_text': '고칠 문안(예시)', 'source_url': '출처'}[key] + ': ' + _plain(claim[key]))
         if checked.get('counts'):
             text += [f"대조 주장 {checked['counts']['checked']}건 · 막아야 할 것 {checked['severity_counts']['block']}건 · 고치면 좋은 것 {checked['severity_counts']['fix']}건 · 담당자 판단 {checked['severity_counts']['staff']}건",
-                     f"법령 MCP 요청 {checked['outbound']['law_mcp_calls']}회(공고 문안 0자)", checked['notice']]
+                     f"법령 MCP 요청 {checked['outbound']['law_mcp_calls']}회(공고와 겹치는 조회값 {checked['outbound']['notice_chars']}바이트)", checked['notice']]
             if checked.get('date_warning'):
                 text.append(checked['date_warning'])
         for claim in checked.get('claims', []):

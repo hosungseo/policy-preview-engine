@@ -101,8 +101,9 @@ def test_mcp_notices_and_confirmation_including_sdk_errors(fake_models):
             assert result.isError
             assert NOTICE not in result.content[0].text
             assert result.structuredContent["notice"] == NOTICE
-        started = await server.call_tool("start_run", {"policy_text": "내부 검토\n" + POLICY,
-                                                        "sample": 12, "i_confirm_public": True})
+        quote = await server.call_tool("estimate", {"policy_text": "내부 검토\n" + POLICY,
+                                                     "sample": 12, "i_confirm_public": True})
+        started = await server.call_tool("start_run", {"plan_id": quote.structuredContent["plan_id"]})
         assert not started.isError
         state = wait_job(jobs.get, started.structuredContent["id"])
         assert state["status"] == "completed"
@@ -173,5 +174,4 @@ def test_free_text_cannot_restore_vote_statistics(unsafe):
 
 
 def test_notice_is_the_exact_public_sentence():
-    assert NOTICE == ("AI가 상상한 반응입니다. 사람 응답은 0명입니다. 여론도 통계도 아닙니다. "
-                      "누구에게 무엇을 물을지 정하는 데만 쓰세요.")
+    assert NOTICE == "실제 사람 응답 0명이며 합성 인물의 답은 실제 여론이 아닙니다. 이 도구는 여론조사나 공청회를 대신하지 않습니다. 발표 전 비공개 문안이나 개인정보는 입력하지 말고, 공개·가상 문안으로 먼저 만날 집단과 물어볼 질문을 고르는 데 쓰세요."

@@ -121,7 +121,7 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
         hash_inputs["baseline"] = baseline
     if norm_conditions:
         hash_inputs["conditions"] = norm_conditions
-    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else MODEL,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "cap_notice": public_rules.CAP_NOTICE, "sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else MODEL,
             "input_hash": provenance.input_hash(hash_inputs),
             "budget_limits": asdict(limits), "attribution": credit,
             "mode": "mock" if mock else "real", "requires_consent": not mock,
@@ -193,6 +193,8 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
     baseline = normalize_baseline(policy_text, baseline)
     mcp_setup.preflight(credentials)
     run_progress.report("preparing")
+    from . import pii_mask
+    policy_text, masked_counts, _ = pii_mask.mask(policy_text)
     title = policy_text.strip().splitlines()[0][:120]
     # Explicit DBs take precedence. Otherwise use the portable, attributed 20k bundle.
     db = mcp_setup.demo_panel() or config.persona_db()
@@ -245,7 +247,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
     segments = segment.split_segments(policy_text)
     run_progress.report("reactions")
     # Solar Decide must retain its provider-owned credential; an empty request key disables TypeSafe disk fallback.
-    with mcp_setup.model_transport(credentials, _api_transport), jev.use_key(None if mcp_setup.mock_mode() or jev.provider() in {"upstage", "mock"} else credentials.typesafe), jev.use_mock(mcp_setup.mock_mode()):
+    with mcp_setup.model_transport(credentials, _api_transport), jev.ask_transport(credentials):
         quant_rows = None
         quant_selection = None
         if decision["available"]:
@@ -312,7 +314,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
                     if note.startswith("반응의 비율·건수·순위는 제공하지 않습니다.") else note for note in limits_notes]
     if decision["fallback"]:
         warnings.append(decision["notice"])
-    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "recipients": recipients.ask(credentials, decision), "schema": numbers.SCHEMA, "synthetic": True,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "recipients": recipients.ask(credentials, decision), "schema": numbers.SCHEMA, "synthetic": True, "masked": masked_counts,
             "warnings": warnings, "diagnostics": diag,
             "input_hash": provenance.input_hash(inputs), "execution_inputs": inputs,
             "selection": selection_receipt, "attribution": attribution.build(source),

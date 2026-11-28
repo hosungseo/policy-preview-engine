@@ -44,7 +44,7 @@ def build(result: dict, run_id: str) -> dict:
     numbers = numbers_copy.view(result)
     save_notice = SAVE_NOTICE.format(run_id=run_id)
     # Numbers take the top of the card, so clause excerpts get shorter to keep every card inside the limit.
-    quote_limit = 60 if numbers else 160
+    quote_limit = 20 if numbers else 160
     cards = []
     issues = {row['id']: row for row in result.get('issues', [])}
     rows = result.get('who_to_ask', [])[:3]
@@ -233,7 +233,7 @@ def review_response(data, index=None):
         head += ['근거 확인이며 법률 자문이 아닙니다.',
                  '대조 숫자: 주장 ' + str(counts['checked']) + '건 · ' + ' · '.join(f"{label} {counts[code]}건" for code, label in law_check.LABELS.items()),
                  f"심각도: 막아야 할 것 {data['severity_counts']['block']}건(B5) · 고치면 좋은 것 {data['severity_counts']['fix']}건 · 담당자 판단 {data['severity_counts']['staff']}건",
-                 f"법령 MCP 요청 {data['outbound']['law_mcp_calls']}회(공고 문안 0자) · 문장 모델 호출 {data['paid_calls']}회"]
+                 f"법령 MCP 요청 {data['outbound']['law_mcp_calls']}회(공고와 겹치는 조회값 {data['outbound']['notice_chars']}바이트) · 문장 모델 호출 {data['paid_calls']}회"]
         for claim in data['claims']:
             head += [f"{claim['number']}. {claim['label']} · " + ('기계 대조' if claim['judged_by'] == 'machine' else '해석')]
             if claim.get('warning'):
@@ -269,6 +269,9 @@ def review_response(data, index=None):
         following = mcp_copy.REVIEW_NEXT["saved"]
     if mock:
         head.append("비용 0원(체험 — 장부에 적지 않음)")
+    if data.get('cap_notice'):
+        head.append(data['cap_notice'])
+    head.append(public_rules.NOTICE)
     if mcp_copy.REVIEW_LEGAL_NOTICE not in head:
         head.append(mcp_copy.REVIEW_LEGAL_NOTICE)
     if schema == 'pp.lawcheck/1':

@@ -10,7 +10,7 @@ from pp.jobs import Jobs
 from test_public_interfaces import fake_models, wait_job
 
 # Keep this literal independent of the implementation: a translated/reworded notice is a regression.
-NOTICE = "AI가 상상한 반응입니다. 사람 응답은 0명입니다. 여론도 통계도 아닙니다. 누구에게 무엇을 물을지 정하는 데만 쓰세요."
+NOTICE = "실제 사람 응답 0명이며 합성 인물의 답은 실제 여론이 아닙니다. 이 도구는 여론조사나 공청회를 대신하지 않습니다. 발표 전 비공개 문안이나 개인정보는 입력하지 말고, 공개·가상 문안으로 먼저 만날 집단과 물어볼 질문을 고르는 데 쓰세요."
 POLICY = "Published transport policy\n1. 교통비의 30%를 지원한다. 지원 신청은 지역 담당 부서에서 접수한다."
 UNSAFE = [
     "찬성 70%", "찬반 분포 7:3", "열 명 중 일곱", "3개 집단이 같은 걱정", "반대 순위 1위",
@@ -99,7 +99,8 @@ def test_mcp_output_contract(malicious_models):
     server = mcp.create_server(jobs)
 
     async def scenario():
-        started = await server.call_tool("start_run", {"policy_text": POLICY, "sample": 12})
+        quote = await server.call_tool("estimate", {"policy_text": POLICY, "sample": 12})
+        started = await server.call_tool("start_run", {"plan_id": quote.structuredContent["plan_id"]})
         assert not started.isError
         assert started.structuredContent["notice"] == NOTICE
         assert_notice(started.structuredContent)

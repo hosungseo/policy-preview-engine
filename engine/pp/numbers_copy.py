@@ -55,7 +55,7 @@ MEASURE = {"favor": FAVOR, "oppose": OPPOSE, "unsure": UNSURE, "reserve": RESERV
 
 # Top block, in display order. The banner comes before any number.
 HEAD = "숫자로 먼저 보기(방향 참고값)"
-BANNER = "합성 인물 모의 응답(실제 사람 0명)입니다. 여론조사가 아니며, 먼저 찾아갈 집단과 질문을 고르는 참고값입니다."
+BANNER = public_rules.NOTICE
 TAILS = {
     "archived": "미리 실행한 보관 결과(0원 열람)입니다. 새로 분석한 현재 값이 아닙니다.",
     "fallback": "판단 모델 없이 문장 모델 소표본({n})으로 대체한 결과입니다. 분포가 한쪽으로 쏠릴 수 있어 방향 참고만 하세요.",

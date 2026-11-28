@@ -127,7 +127,7 @@ def test_mock_review_loop_stdio(offline_env, tmp_path):
             assert setup["ready_by_kind"]["review"]
             example = await call(session, "try_example", summary=False)
             assert example["review_example"]["hand_authored"]
-            assert example["review_example"]["approval_status"] == "pending_owner"
+            assert "approval_status" not in example["review_example"]
             assert example["review_example"]["cost_usd"] == 0
             await call(session, "estimate", {"kind": "review", "policy_text": POLICY}, "public_check_required")
             quote = await call(session, "estimate", dict(kind="review", policy_text=POLICY, public_check=PUBLIC))

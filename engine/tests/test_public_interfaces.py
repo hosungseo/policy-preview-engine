@@ -323,7 +323,7 @@ def test_mcp_real_stdio_estimate_start_poll(fake_process_script):
                 budget = await session.call_tool("estimate", {"policy_text": POLICY, "sample": 12})
                 assert not budget.isError
                 assert budget.content[0].text.startswith("비용·시간 견적")
-                started = await session.call_tool("start_run", {"policy_text": POLICY, "sample": 12})
+                started = await session.call_tool("start_run", {"plan_id": budget.structuredContent["plan_id"]})
                 assert not started.isError
                 assert started.structuredContent["notice"] == NOTICE
                 run_id = started.structuredContent["id"]

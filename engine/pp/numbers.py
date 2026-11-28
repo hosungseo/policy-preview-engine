@@ -13,7 +13,7 @@ SCHEMA = "pp.run/4"
 DEFAULT_DECISION_SAMPLE = 3000
 MAX_DECISION_SAMPLE = 5000
 STANCES = ("support", "oppose", "unknown")
-NOTICE = "합성 인물 모의 응답(실제 사람 0명)입니다. 여론조사가 아니며, 먼저 찾아갈 집단과 질문을 고르는 참고값입니다."
+NOTICE = public_rules.NOTICE
 UNKNOWN_NOTICE = "모의 응답의 '모름' 비율은 실제 유보율과 크게 다를 수 있습니다."
 MISSING_NOTICE = "19세 미만, 외국인 주민, 이해단체·기관의 조직된 의견은 합성 명단에 없어 별도 현장 확인이 필요합니다."
 UNSTABLE_NOTICE = "선택지 순서나 대조 문장만 바꿔도 결과가 흔들립니다. 이 문항의 숫자는 방향 참고로 쓰기 어렵습니다. 문항을 다듬어 다시 실행하세요."
@@ -73,6 +73,13 @@ def enabled(credentials=None):
 
 
 def plan(policy_text, sample, requested, credentials=None):
+    if credentials is not None:
+        with jev.ask_transport(credentials):
+            return _plan(policy_text, sample, requested, credentials)
+    return _plan(policy_text, sample, requested)
+
+
+def _plan(policy_text, sample, requested, credentials=None):
     active = enabled(credentials)
     n = decision_sample(requested)
     mock = mcp_setup.mock_mode() or jev.provider() == "mock"

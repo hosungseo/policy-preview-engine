@@ -28,7 +28,7 @@ def tool_result(data: dict, *, error: bool = False, context: str = "") -> CallTo
                 f"견적 번호: {data['plan_id']}\n기본은 판단 3,000명·이유 200명, 판단 상한은 5,000명입니다.\n" +
                 "이 견적으로 실행해 달라고 말하세요. 유료 실행은 비용 동의 후 시작합니다.")
         from . import recipients
-        text += "\n" + recipients.text(data.get('recipients', [])) + "\n" + public_rules.LEGAL_NOTICE
+        text += "\n" + public_rules.CAP_NOTICE + "\n" + recipients.text(data.get('recipients', [])) + "\n" + public_rules.LEGAL_NOTICE
         if stages['distribution'].get('fallback'):
             text += "\n판단 모델이 없어 문장 모델 이유 소표본으로 대체합니다. 분포가 한쪽으로 쏠릴 수 있습니다."
         if 'reservation_krw' in data:
@@ -80,6 +80,9 @@ class PublicMCP(FastMCP):
                     service.normalize_conditions(arguments['conditions'])
                 except service.RequestError as exc:
                     return tool_result(mcp_setup.error_payload(exc), error=True)
+            if name == 'start_run' and not arguments.get('plan_id') and not mcp_setup.mock_mode():
+                return tool_result(mcp_setup.error_payload(service.RequestError(
+                    '먼저 estimate로 비용과 보내는 곳을 확인하고 동의한 뒤 plan_id로 실행하세요.', 'estimate_required')), error=True)
             return await super().call_tool(name, arguments)
         except Exception:
             # SDK validation errors must also retain notice and never echo arguments.
