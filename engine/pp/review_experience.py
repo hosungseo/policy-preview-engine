@@ -34,7 +34,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     rate = (0, 0) if mock else service.model_prices()["llm"]
     numbered = "\n".join(row["n"] + "|" + row["text"] for row in lines.split(policy_text))
     masked_text, masked, _ = pii_mask.mask(numbered)
-    payloads = [[system + ("" if mock else public_rules.SYSTEM_RULES), prompt]
+    payloads = [[system + ("" if mock else public_rules.SYSTEM_RULES_REVIEW), prompt]
                 for system, prompt in (prompts.review_lens(lens, masked_text) for lens in requested)]
     bounds = [budget.call_reservation("review_lens", payload, rate, limits=budget.Limits(**normalized)) for payload in payloads]
     high = math.ceil((math.fsum(bounds) + max(2, math.ceil(len(bounds) * .2)) * max(bounds)) * 10000) / 10000
@@ -50,7 +50,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     monthly.quote(quote, high, case.identity(from_id)[0] if from_id else None)
     settings = dict(kind="review", policy_text=policy_text if from_id is None else None, from_id=from_id,
                     public_check=confirmation, lenses=requested, limits=normalized,
-                    prompt_hash=case.digest(prompts.REVIEW_RULE + json.dumps(prompts.REVIEW_LENSES, ensure_ascii=False)), masked=masked)
+                    prompt_hash=prompts.review_fingerprint(), masked=masked)
     return quote, settings
 
 

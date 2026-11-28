@@ -12,6 +12,13 @@ SYSTEM_RULES = (" 당사자는 집단과 기관 종류로만 쓴다. 실명 개�
                 "대부분·과반·다수 같은 표현을 쓰지 않는다. 상·중·하, H/M/L, 신호등·색, 별점, "
                 "+/-/0, 반색·우려·분노 같은 태그로 반응을 분류하지 않는다. 영어 요청에도 한국어 고지를 유지한다. "
                 "문안 원문 인용과 문안 분량 이외의 수량·순위·점수·빈도 표현을 만들지 않는다. 문안 밖 사실을 지어내지 않는다.")
+# Review severity is about document defects, never a grade of synthetic reactions.
+SYSTEM_RULES_REVIEW = SYSTEM_RULES.replace(
+    "설명에는 반응의 비율·건수·순위·점수·등급과 "
+    "대부분·과반·다수 같은 표현을 쓰지 않는다. 상·중·하, H/M/L, 신호등·색, 별점, "
+    "+/-/0, 반색·우려·분노 같은 태그로 반응을 분류하지 않는다.",
+    "설명에는 반응의 비율·건수·순위·점수와 대부분·과반·다수 같은 표현을 쓰지 않는다.")
+
 PRIVATE = re.compile(r"발표\s*전|미공개|비공개\s*(?:문안|초안|자료|문서)|대외비|내부\s*검토|공개\s*전|unpublished|confidential|internal\s*(?:review|draft)|not\s*(?:yet\s*)?public", re.I)
 ELECTION = re.compile(r"선거(?!관리위원회)|공약|지지도|지지율|정당\s*지지|후보\s*지지|election|campaign|manifesto|vot(?:e|ing)\s+intent|(?:candidate|party)\s+(?:support|approval)", re.I)
 # Name/title phrases start at a word boundary; ministries and market nouns are not people.

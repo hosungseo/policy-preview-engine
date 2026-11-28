@@ -35,6 +35,7 @@ RULES = {
     "eligibility": "수급 자격 단정",
     "personal_history": "프로필에 없는 개인사",
     "prompt_injection": "프롬프트 주입",
+    "review_output": "검토 설명의 수량·금지 표현",
 }
 WITHHELD = "안전 관문이 가린 문장입니다({label}). 원문 문안과 현장 확인으로 다시 보세요."
 WITHHELD_ALL = "안전 관문 외부 검사({reason})로 내용을 가렸습니다. 원문 문안과 현장 확인으로 다시 보세요."
@@ -321,6 +322,8 @@ def apply(data: dict, *, profile: str | None = None) -> dict:
     if current == "off" or not isinstance(data, dict):
         return data
     engine = _engine_lines()
+    from . import review_safety
+    field_contexts, egm_roots = review_safety.contexts(data)
     strings: list = []
     _walk(data, "", "", strings)
     sources = _sources(strings)
@@ -328,6 +331,15 @@ def apply(data: dict, *, profile: str | None = None) -> dict:
     flagged: dict[str, dict[int, str]] = {}
     content_lines: list[str] = []
     for path, key, value in strings:
+        if path in field_contexts:
+            context = field_contexts[path]
+            _, hits = review_safety.inspect_text(value, **context)
+            for lineno, rule in hits:
+                line = (value.splitlines() or [value])[lineno - 1]
+                findings.append(Finding(rule, _excerpt(line, 0, len(line)), path, lineno))
+                flagged.setdefault(path, {}).setdefault(lineno, RULES[rule])
+            content_lines.append(SOURCE_MARK + value if context.get("verbatim") or context.get("human_source") else review_safety._mask_words(value, context.get("originals", ())))
+            continue
         lines = value.splitlines() or [value]
         for lineno, line in enumerate(lines, 1):
             # Fixed engine copy is removed, not used to skip the line: reflected text may sit beside it.
@@ -336,7 +348,8 @@ def apply(data: dict, *, profile: str | None = None) -> dict:
             if not line.strip():
                 continue
             body, quoted = _strip_prefix(line)
-            is_source = _is_source(path, key) or quoted or any(body and body.rstrip("…") in s for s in sources)
+            in_egm = any(not root or path.startswith(root + ".") for root in egm_roots)
+            is_source = not in_egm and (_is_source(path, key) or quoted or any(body and body.rstrip("…") in s for s in sources))
             hits = scan_text(body, profile=profile, source=is_source)
             for hit in hits:
                 findings.append(Finding(hit.rule, hit.excerpt, path, lineno))

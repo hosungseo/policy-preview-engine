@@ -4,7 +4,7 @@ from dataclasses import asdict
 import os
 from uuid import uuid4
 
-from . import monthly, service
+from . import monthly, prompts, service
 
 RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 AI 반응 판단 3,000명과 문장 모델 이유 200명이며, 판단 상한은 5,000명입니다. 실제 사람 조사가 아닙니다.'}
 
@@ -13,7 +13,7 @@ def environment(credentials):
     return {'model': service.MODEL, 'clarity_enabled': bool(credentials.typesafe),
             'decision_enabled': service.numbers.enabled(credentials),
             'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_CASE_CAP_KRW', 'PP_MONTHLY_CAP_KRW')},
-            'review_rules': 'review/1:pii/1:lines/1'}
+            'review_rules': prompts.review_fingerprint() + ':pii/1:lines/1'}
 
 
 class Plans:

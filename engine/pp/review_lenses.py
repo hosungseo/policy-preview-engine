@@ -1,29 +1,55 @@
-"""P1 mock reviewers, citation verification and deterministic merging."""
+"""Independent document reviewers with verified citations and mandatory field checks."""
 from copy import deepcopy
 from contextlib import nullcontext
 import json
 import re
 
-from . import budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, run_progress, segment
+from . import budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, review_safety, run_progress, segment
 
 LENSES = tuple(prompts.REVIEW_LENSES)
 
 
+def check_fields(finding, rows):
+    from . import review_safety
+    return review_safety.check_fields(finding, rows)
+
+
 def validate(data):
-    findings = data.get("findings")
+    findings = data.get("findings") if isinstance(data, dict) else None
     if not isinstance(findings, list) or len(findings) > 12:
         raise ValueError("invalid findings")
+    clean = []
+    def text(value):
+        if not isinstance(value, str) or len(value) > 30_000:
+            raise ValueError("invalid text")
+        return value
     for finding in findings:
         if not isinstance(finding, dict) or finding.get("severity") not in {"block", "fix", "nice"}:
             raise ValueError("invalid finding")
         spans = finding.get("spans")
         if not isinstance(spans, list) or not 1 <= len(spans) <= 3:
             raise ValueError("invalid spans")
-        if any(not isinstance(s, dict) or any(not isinstance(s.get(k), str) for k in ("start", "end", "quote")) for s in spans):
-            raise ValueError("invalid span")
-        if any(not isinstance(finding.get(k), str) for k in ("problem", "reason")) or not isinstance(finding.get("fix"), dict):
-            raise ValueError("invalid copy")
-    return data
+        normalized = []
+        for span in spans:
+            if not isinstance(span, dict) or any(not isinstance(span.get(k), str) for k in ("start", "end", "quote")):
+                raise ValueError("invalid span")
+            normalized.append({k: text(span[k]) for k in ("start", "end", "quote")})
+        fix = finding.get("fix")
+        fields = {"none": (), "replace": ("line", "from_quote", "to"), "move": ("from", "to", "after"),
+                  "insert": ("after", "text"), "split": ("line",)}
+        if not isinstance(fix, dict) or fix.get("op") not in fields:
+            raise ValueError("invalid fix")
+        safe_fix = {"op": fix["op"], **{k: text(fix.get(k)) for k in fields[fix["op"]]}}
+        if fix["op"] == "split":
+            parts = fix.get("parts")
+            if not isinstance(parts, list) or not 1 <= len(parts) <= 12:
+                raise ValueError("invalid parts")
+            safe_fix["parts"] = [text(part) for part in parts]
+        code = finding.get("code")
+        code = code if code in ("B1", "B2", "B3", "B4", "B5") else None
+        clean.append(dict(severity=finding["severity"], code=code, spans=normalized,
+                          problem=text(finding.get("problem")), reason=text(finding.get("reason")), fix=safe_fix))
+    return {"findings": clean}
 
 
 def fix_status(fix, rows):
@@ -83,13 +109,17 @@ def run(version, requested, limits):
             for finding in data["findings"]:
                 valid = True
                 for span in finding["spans"]:
-                    cited = "\n".join(r["text"] for r in masked_rows if span["start"] <= r["n"] <= span["end"])
+                    cited = "\n".join(r["text"] for r in review_safety.span_rows(masked_rows, [span]))
                     if len(span["quote"].strip()) < 4 or not segment.locate(span["quote"], cited):
                         valid = False
                         break
                     span["verified"] = True
                 if not valid:
                     dropped["quote_mismatch"] += 1
+                    continue
+                finding, unsafe = check_fields(finding, masked_rows)
+                dropped["safety"] += unsafe
+                if finding is None:
                     continue
                 finding["fix_status"] = fix_status(finding["fix"], masked_rows)
                 finding.update(lenses=[lens], candidates=[], severity_adjusted=False)
