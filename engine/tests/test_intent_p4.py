@@ -107,3 +107,43 @@ def test_duplicate_line_and_repeat_heading_use_neighbours():
 @pytest.mark.skip(reason='R1 skipped: authorized pilot original and revision 2 are unavailable; Q6 permits URL/hash only in the repository')
 def test_r1_authorized_pilot_intent_reproduction():
     pass
+
+
+def test_missing_values_still_count_in_original_totals():
+    value = intent_check.compare('첫 접수는 17:30까지입니다.\n다른 접수는 18:00까지입니다.', '첫 접수는 17:30까지입니다.')
+    assert value['categories']['time']['base_n'] == 2
+    assert value['categories']['time']['target_n'] == 1
+
+
+def test_marker_comparison_counts_equivalent_obligation_spelling():
+    assert not intent_check.compare('신청서를 제출하여야 합니다.', '신청서를 제출해야 합니다.')['items']
+
+
+@pytest.mark.parametrize('kind', ['value_changed', 'value_added', 'value_missing', 'marker_changed', 'condition_detached', 'line_duplicated',
+                                 'line_missing', 'new_sentence', 'unreadable_line', 'unaligned', 'too_large', 'heading_new_word'])
+@pytest.mark.parametrize('source,in_original', [('fix:2', True), ('edited', True), ('fix:2', False), ('law:법2', True), ('unknown', True)])
+def test_release_table_all_item_source_cells(kind, source, in_original):
+    severity = 'fix' if kind == 'heading_new_word' else 'block'
+    item = dict(item_kind=kind, severity=severity, new_value_in_original=in_original)
+    expected = [] if kind in {'unaligned', 'too_large', 'heading_new_word'} else ['dept_confirmed']
+    if kind in {'value_changed', 'value_added', 'value_missing', 'marker_changed', 'condition_detached', 'line_duplicated'} and source in {'fix:2', 'edited'} and in_original:
+        expected = ['intended', 'dept_confirmed']
+    assert intent_check.allowed_releases(item, source) == expected
+
+
+@pytest.mark.parametrize('text', ['3년', '6개월', '2주', '30일', '24시간', '매월 5일'])
+def test_all_period_units_are_periods_not_times(text):
+    value = intent_check.values(text)
+    assert value['period'] and not value['time']
+
+
+def test_province_alias_comparison_is_equal():
+    assert not intent_check.compare('서울특별시 거주자입니다.', '서울 거주자입니다.')['items']
+
+
+def test_date_and_time_ranges_preserve_end_semantics():
+    assert intent_check.values('2026. 11. 16.~2026. 11. 27.')['range']
+    assert intent_check.values('17:30~18:00')['range']
+    a = intent_check.values('17:30~18:00')['range']
+    assert a == intent_check.values('17:30부터 18:00까지')['range']
+    assert a != intent_check.values('17:30부터 18:00 미만')['range']

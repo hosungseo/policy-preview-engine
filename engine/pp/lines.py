@@ -17,7 +17,11 @@ def norm(text):
 
 def allowed_new_heading(text):
     text = text.strip()
-    return bool(text) and len(text) <= 30 and not _END.search(text) and not _VALUE.search(text)
+    from . import intent_check
+    extracted = intent_check.values(text)
+    value_keys = ('date', 'time', 'range', 'period', 'money', 'ratio', 'age', 'quantity')
+    return (bool(text) and len(text) <= 30 and not _END.search(text) and not _VALUE.search(text)
+            and not any(extracted[key] for key in value_keys))
 
 
 def kind(text, following=""):
