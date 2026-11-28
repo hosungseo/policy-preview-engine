@@ -156,7 +156,7 @@ pp run policy.md --sample 200 --max-cost-usd 2 --max-calls 1000 --out result.jso
 ```
 
 CLI는 실행 전 stderr에 비용 미리보기를 표시합니다. 추정은 청구액·완료 시간 보장이 아닙니다.
-빠른 경로는 Anthropic 문장 모델과 선택한 판단 모델(TypeSafe 또는 Upstage), 선택적 TypeSafe 명료성 점검을 사용하며, 큰 정량 조사·수정안 비교·가상 공청회를 실행하지 않습니다.
+빠른 경로는 선택한 문장 모델과 판단 모델, 선택적 TypeSafe 명료성 점검을 사용하며, 큰 정량 조사·수정안 비교·가상 공청회를 실행하지 않습니다.
 문안은 UTF-8 텍스트/Markdown, 최대 30,000자이며 자동으로 자르지 않습니다.
 
 ### HTTP API로 쓰기
@@ -179,7 +179,7 @@ JSON 본문의 키와 정의되지 않은 인자는 거절하며 제출값을 �
 ### MCP로 쓰기 (고급 수동 설치와 연결)
 
 **내 문안 검토받기**: "이 공고문 검토받아 줘"라고 말하면 공개·가상 문안 확인 후 비용부터 보여 줍니다.
-검토는 Anthropic API 키로 실행하며 합성 인물 자료는 필요 없습니다. 검토마다 새 견적과 동의를 받습니다.
+검토는 선택한 문장 모델의 키로 실행하며 합성 인물 자료는 필요 없습니다. 검토마다 새 견적과 동의를 받습니다.
 받을 번호로 고치기 → 취지 확인 → 수정안 재검토 → JSON·Markdown 저장으로 이어집니다.
 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다.
 
@@ -476,51 +476,40 @@ cd engine
 
 서비스 테스트 일부(`needs_panel` 표시, 21개)는 4-3의 패널 묶음이 있어야 돌아갑니다. 묶음이 없으면 "2만 명 패널 묶음 없음" 사유로 건너뜁니다.
 
-## 5. 판단 모델 선택
+## 5. 문장·판단 모델 따로 선택하기
 
-판단 모델은 정해 둔 선택지마다 확률을 답하는 모델입니다. `PP_JEV_PROVIDER`로 고릅니다. 키는 고른 공급자의 주소로만 보냅니다.
+공급사별 키로 문장 모델과 판단 모델을 따로 고를 수 있습니다. 기본값은 **Claude Haiku 5.5와 Jev**입니다.
+새 공급사는 **실측 전(검증 안 됨)**입니다. 키가 있다는 사실을 연결 성공이나 품질 검증으로 표시하지 않습니다.
+Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로 표시합니다. 아직 “국내 처리 사용 가능”을 보증하지 않습니다.
 
-| 선택 | 설정 | 보내는 곳 |
-|---|---|---|
-| Jev (TypeSafe) | `PP_JEV_PROVIDER=api`, `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1/systemone` |
-| 업스테이지 Solar Decide | `PP_JEV_PROVIDER=upstage`, `UPSTAGE_API_KEY` (모델 기본값 `solar-decide`) | `https://api.upstage.ai/v1/systemone` (기본, 글로벌) |
-| 업스테이지 Solar Decide Flash (빠른 변형) | 위 설정에 `PP_JEV_MODEL=solar-decide-flash`를 더함 | 위와 같은 주소. 질문·답 형식과 단가도 같음 |
-| 국내 처리: 업스테이지 한국 리전(비공개 베타, 접근 신청 필요) | 위 설정에 `PP_UPSTAGE_REGION=kr`을 더하거나, 안내받은 기본 주소를 `UPSTAGE_BASE_URL`에 넣음 | `https://kr.api.upstage.ai/v1/systemone` — 경로는 승인 후 안내 기준으로 확인 |
-| 로컬 판단 모델 | `PP_JEV_PROVIDER=api`, `PP_JEV_URL=http://127.0.0.1:11434/v1/systemone`, `PP_JEV_MODEL=tev1:4b` 등 | 내 컴퓨터(외부 전송 없음) |
-| 시험 | `PP_JEV_PROVIDER=mock` | 없음 |
+| 역할 | 선택 값 | 모델 | 키 | 상태 |
+|---|---|---|---|---|
+| 문장 | `anthropic` (기본) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | 기존 모델 실측, 새 구조화 출력 계약은 M7 확인 전 |
+| 문장 | `openai` | `gpt-6-luna` | `OPENAI_API_KEY` | 실측 전(검증 안 됨) |
+| 문장 | `google` | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` | 실측 전(검증 안 됨) |
+| 문장 | `upstage` | `solar-mini-4` (고정판 `solar-mini-4-260922` 선택 가능) | `UPSTAGE_API_KEY` | 실측 전(검증 안 됨) |
+| 판단 | `typesafe` (기본) | `jev-latest` | `TYPESAFE_API_KEY` | 기존 계약, 키 유효성은 실행 전 알 수 없음 |
+| 판단 | `upstage` | `solar-decide` / `solar-decide-flash` | `UPSTAGE_API_KEY` | beta, 실측 전(검증 안 됨) |
+| 판단 | `local` | `tev1:4b` | 선택 `PP_JEV_API_KEY` | loopback 설치 담당자 확인 |
+| 판단 | `none` | 사용 안 함 | 없음 | 문장 소표본 대체를 견적에 표시 |
+| 판단 | `openai` / `google` | OpenAI Decisions / `gemini-decision-1` | 해당 공급사 키 | **pending, 유료 선택 불가**. 공식 요청·응답 예제 고정 필요 |
 
-- **국내 처리**: 업스테이지 한국 리전(`kr.api.upstage.ai`)은 비공개 베타이며 **접근 신청이 필요합니다.** 경로는 승인 후 안내 기준으로 확인하세요.
-  - 주소를 고르는 순서: `UPSTAGE_BASE_URL` → `PP_UPSTAGE_REGION` → 기본값(글로벌 `https://api.upstage.ai/v1`). 요청은 고른 기본 주소 뒤에 `/systemone`을 붙여 보냅니다. 끝의 `/`는 떼고 붙입니다.
-  - `PP_UPSTAGE_REGION`은 비우거나 `global`, `kr`만 받습니다. 다른 값이면 호출하기 전에 오류로 멈춥니다.
-  - `UPSTAGE_BASE_URL`은 `https://` 주소만 받습니다. 업스테이지 키가 그 주소로 가므로 안내받은 주소만 넣으세요.
-  - 업스테이지 키가 다른 주소로 새지 않도록 `PP_JEV_URL`은 업스테이지 설정에 쓰이지 않습니다.
-- **로컬**: Jev와 같은 형식으로 답하는 로컬 서버를 `PP_JEV_URL`로 연결합니다. 이때 TypeSafe 키는 보내지 않고, 그 서버가 키를 요구하면 `PP_JEV_API_KEY`만 보냅니다.
-- **Solar Decide Flash**: 업스테이지가 2026-10-08에 낸 응답이 빠른 변형(베타)입니다. 주소·질문 형식·답 형식이 Solar Decide와 같아 모델 이름만 바꾸면 됩니다. 한국 리전에서도 같은 이름으로 쓸 수 있습니다. 정확도는 아직 이 저장소에서 재지 않았으므로 화면에 Solar Decide의 정확도 기록을 붙이지 않습니다. `scripts/serve-profile.sh korean`에서는 `PP_KOREAN_DECISION_MODEL=solar-decide-flash`로 고릅니다.
-- **업스테이지 베타 동의**: 두 Solar Decide 모델 모두 베타입니다. 2026-12-23(한국 시간)부터는 조직 소유자가 [Model access](https://console.upstage.ai/model-access) 화면에서 베타 약관에 동의하지 않으면 `403 model_opt_in_required`가 납니다. 이때 엔진은 동의 화면 주소를 담은 오류로 멈춥니다.
+문장은 `PP_SENTENCE_PROVIDER`, 판단은 `PP_DECISION_PROVIDER`로 선택합니다. 모델을 따로 고를 때만
+`PP_SENTENCE_MODEL`, `PP_DECISION_MODEL`을 설정합니다. 기존 `PP_JEV_PROVIDER`·`PP_JEV_MODEL`·`PP_REACT_MODEL`과 충돌하면 새 견적이 필요합니다.
+`PP_LLM_PROVIDER=mock`은 키와 모든 역할 설정보다 우선하며 두 역할 모두 외부 전송이 없습니다.
+임의 OpenAI 호환 주소·CLI 구독 인증으로 공개 유료 실행을 우회할 수 없습니다. 학습 동의형 `-contributor` 모델도 선택할 수 없습니다.
 
-문장 모델(심층 분석의 이유·쟁점·공청회·계획서 문장)은 `PP_LLM_PROVIDER`로 고릅니다.
+- **보내는 곳**: Anthropic은 미국, OpenAI·Google은 해외, TypeSafe는 서버 위치 확인 필요입니다.
+- **Upstage 리전**: 기본 `PP_UPSTAGE_REGION=global`은 서버 위치 확인 필요입니다. `kr`은 고정 한국 주소를 선택하지만 M7 실측 전입니다. KR 실패를 글로벌 주소로 바꾸지 않습니다.
+- **Google 정책**: `PP_GOOGLE_BILLING_TIER=paid`는 사용자의 유료 프로젝트 확인일 뿐 엔진의 계정 보증이 아닙니다. 무료 등급은 학습·사람 검토 정책이 다릅니다.
+- **선택 명료성**: `TYPESAFE_API_KEY`가 있으면 별도 TypeSafe 단계가 추가됩니다. Upstage 두 역할을 골라도 이 단계가 켜지면 Upstage에만 보내는 구성이 아닙니다.
+- **로컬 판단**: `PP_JEV_URL=http://127.0.0.1:11434/v1/systemone`과 `PP_DECISION_MODEL=tev1:4b`를 사용합니다. loopback만 허용하고 그 서버에는 `PP_JEV_API_KEY`만 보냅니다. 로컬 판단을 골라도 문장 단계는 선택한 외부 공급사에 전송될 수 있습니다.
+- **Solar 403**: `model_opt_in_required`일 때만 Upstage 조직 소유자의 [베타 약관 동의](https://console.upstage.ai/model-access)를 안내합니다. 다른 403은 리전·모델 권한을 확인합니다.
 
-| 선택 | 설정 |
-|---|---|
-| `cli` (기본) | 내 컴퓨터의 `claude -p` 명령을 부릅니다. 로그인한 Claude Code 인증을 쓰므로 `ANTHROPIC_API_KEY`는 필수가 아닙니다 |
-| `openai` | OpenAI 호환 API. `PP_LLM_BASE_URL`, `PP_LLM_MODEL`, 필요하면 `PP_LLM_API_KEY`. 로컬 서버(예: Ollama `http://127.0.0.1:11434/v1`)도 됩니다 |
-| `exaone` | LG EXAONE. `EXAONE_API_KEY`와 `PP_EXAONE_LOCAL_ONLY=1`이 필요하고, 로컬 주소에서만 서버를 엽니다. 이용 조건(비상업)을 직접 확인하세요 |
-| `mock` | 자리 채움 문장(외부 전송 없음) |
+프로필 실행기는 `scripts/serve-profile.sh global|korean|local|mock`입니다. `korean`은 Solar Mini 4와 Solar Decide를 한국 주소로 선택하는 **probe pending** 구성입니다. `local`은 판단만 로컬인 혼합 구성입니다.
+키는 설치 담당자가 로컬 비밀 설정에 연결하고 대화·명령 기록·Desktop JSON에 적지 마세요. `check_setup`은 오프라인으로 역할별 준비와 **실측 전** 상태만 보여 주며 유료 확인 요청을 자동 실행하지 않습니다.
 
-`cli` 문장 모델은 심층 분석 경로(`python -m pp run`, `scripts/serve-profile.sh global`)에서 사용합니다. Claude Code가 설치되어 로그인되어 있어야 하며 구독·사용 한도가 적용됩니다. 엔진은 이 경로에서 Anthropic 키를 검사하지 않고 CLI에 인증을 맡깁니다. 금액을 확정할 수 없는 CLI 호출은 `python -m pp run … --unknown-cost`로 호출 수·토큰 한도를 걸어 실행합니다.
-
-반면 빠른 실행 경로 `pp run`·HTTP API·MCP의 실제 실행은 Anthropic API를 직접 사용하므로 `ANTHROPIC_API_KEY`가 필요합니다. 여기에 `PP_LLM_PROVIDER=cli`를 넣어도 구독 인증으로 바뀌지 않습니다. 무료 예시·재집계·비용 미리 보기에는 어느 경로든 키가 필요 없습니다.
-
-자주 쓰는 조합은 `scripts/serve-profile.sh`로 한 번에 켭니다.
-
-```bash
-scripts/serve-profile.sh global   # 문장: Claude(cli) · 판단: Jev
-scripts/serve-profile.sh korean   # 문장: EXAONE · 판단: Solar Decide
-scripts/serve-profile.sh local    # 문장: 로컬 OpenAI 호환 모델 · 판단: 로컬 판단 모델(기본 Ollama 주소)
-scripts/serve-profile.sh mock     # 키 없음, 모델 호출 없음
-```
-
-화면에 지금 쓰는 모델 구성이 표시됩니다.
+계약·예약 가정·한계는 [공급사 계약](docs/provider-contracts.md), 구현 단계는 [역할별 설계](docs/design/multi-provider-byok.md)에 정리했습니다.
 
 ## 6. 비용 예시
 
@@ -534,11 +523,11 @@ scripts/serve-profile.sh mock     # 키 없음, 모델 호출 없음
 | 구성 | 판단 모델 | 문장 모델 | 심층 분석에서 들은 사람 | 걸린 시간(심층 분석) | 비용 |
 |---|---|---|---|---|---|
 | 해외 | TypeSafe Jev | Claude | 400명(대표 300 + 영향권 100) | 13분 | 약 $0.13 |
-| 국산 | Upstage Solar Decide | LG EXAONE k-exaone_v2.5 | 29명 | 38분 | 판단 약 $0.12 + 문장 비용 별도(총액 미확인) |
+| 과거 실험(출시 구성 아님) | Upstage Solar Decide | 출시 제외 실험 모델 | 29명 | 38분 | 판단 약 $0.12 + 문장 비용 별도(총액 미확인) |
 | 로컬 | tev1:4b (Ollama) | Gemma 4 26B | 10명 | 25분 | 0원(외부 전송 없음) |
 
 - 구성마다 심층 분석에서 들은 사람 수가 달라 비용·시간을 그대로 견주면 안 됩니다.
-- 국산 구성의 이전 총액 약 $0.11은 현재 판단 단가와 맞지 않아 철회했습니다. 코드의 Solar Decide 입력 단가 $0.10/100만 토큰으로 계산하면 `900 × 1,330 ÷ 1,000,000 × $0.10 = $0.1197`(약 $0.12)입니다. EXAONE의 당시 청구 단가·토큰별 비용을 확인하지 못했으므로 총액은 제시하지 않습니다. 이 900회 기록은 기본 실행 규모의 견적이 아닙니다.
+- 국산 구성의 이전 총액 약 $0.11은 현재 판단 단가와 맞지 않아 철회했습니다. 코드의 Solar Decide 입력 단가 $0.10/100만 토큰으로 계산하면 `900 × 1,330 ÷ 1,000,000 × $0.10 = $0.1197`(약 $0.12)입니다. 출시 제외 모델의 당시 청구 단가·토큰별 비용을 확인하지 못했으므로 총액은 제시하지 않습니다. 이 900회 기록은 기본 실행 규모의 견적이 아닙니다.
 - 같은 날 Solar Decide는 분당 100건·5만 토큰 한도가 있어 병렬 호출을 16으로 올리자 429 오류가 났습니다. 코드는 업스테이지가 알려 주는 재시도 시각까지 기다립니다.
 
 판단 모델 단가와, 위 기록 중 판단 모델 900회 호출(본 문항·대조 문장·순서 뒤집기 × 300명)의 비용입니다. 새로 호출하지 않고 저장된 답별 입력 토큰 수에 단가를 곱했습니다.
@@ -553,7 +542,7 @@ scripts/serve-profile.sh mock     # 키 없음, 모델 호출 없음
 - 단가는 2026-11-27에 업스테이지 모델 문서([Solar Decide](https://console.upstage.ai/docs/models/solar-decide), [Solar Decide Flash](https://console.upstage.ai/docs/models/solar-decide-flash))에서 확인했습니다. 업스테이지에서 직접 쓰면 **Flash도 Solar Decide와 단가가 같아 비용은 줄지 않습니다.** 얻는 것은 빠른 응답입니다.
 - Solar Decide는 한 번 호출에 드는 입력 토큰이 Jev의 약 60%지만 단가가 2.4배라, 같은 900회에 약 1.5배가 듭니다.
 - Solar 기록은 처음 시도가 668건에서 멈춘 뒤 다시 실행해 900건을 채운 것입니다. 다시 실행할 때 이미 받은 답은 토큰 0으로 저장되므로, 평균은 실제로 호출한 답만으로 냈습니다.
-- 단가는 바뀔 수 있으니 각 회사의 최신 안내를 확인하세요. 코드가 비용을 계산할 때 쓰는 입력 단가는 `engine/pp/jev.py`에 있습니다.
+- 단가는 바뀔 수 있으니 각 회사의 최신 안내를 확인하세요. 역할별 표준 단가는 `engine/pp/providers.py`에 있습니다. 과거 실험의 분포·단가는 새 모델의 검증 근거가 아닙니다.
 
 ## 7. 한계
 

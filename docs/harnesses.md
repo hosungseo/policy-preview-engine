@@ -35,3 +35,7 @@ Claude Desktop은 [README의 설정](../README.md#claude-desktop-설치)으로 G
 실제 사용자 설정을 바꾸지 않도록 임시 `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`을 사용합니다. 로컬 마켓플레이스 추가·설치 후 설치된 번들의 연결 파일대로 서버를 띄우고 공식 Python MCP `ClientSession`으로 도구 목록과 무료 흐름을 확인합니다. AI 모델 호출은 검증에 필요하지 않습니다. 의존성 준비 뒤 네트워크를 차단해 무료 흐름을 검증합니다.
 
 검증 결과와 재현 방법은 [설치 검증 기록](install-verification.md)에 남깁니다. 원격 GitHub 설치는 변경을 push하기 전에는 새 포장을 받을 수 없으므로 로컬 설치 검증과 구분합니다.
+
+## 역할별 유료 설정
+
+무료 흐름은 키 없이 그대로 쓸 수 있습니다. 내 문안의 유료 실행만 문장·판단 공급사를 따로 선택합니다. 기본은 Claude Haiku 5.5와 Jev이며, 새 공급사는 실측 전(검증 안 됨)입니다. `check_setup`의 `roles`에서 공급사·모델·고정 보내는 곳·키 이름과 준비 상태를 확인합니다. pending native Decisions는 실행하지 않습니다. 한국 리전 프로필도 실측 전이며, 로컬 프로필은 판단만 로컬인 혼합 구성입니다. [설정 표](../README.md#5-문장판단-모델-따로-선택하기)를 따르고 키를 대화나 Desktop JSON에 넣지 마세요.

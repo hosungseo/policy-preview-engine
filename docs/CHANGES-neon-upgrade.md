@@ -78,4 +78,4 @@
 - **실제 `docker build` / 컨테이너 기동**: 로컬 macOS 환경에 `docker`(및 `podman`/`colima`/`orbstack`) CLI/데몬이 설치되어 있지 않아 실제 이미지 빌드는 실행하지 못했습니다. 대신 동일한 Python 3.12 + `requirements-service.txt` 단독 가상환경에서 `numpy` 없는 `/api/config` 기동을 검증했습니다.
 - **2만 명 패널 및 life-history/forecast 종속 테스트 26건 (`skipped`)**: Hugging Face 원본 다운로드 없이 진행했으므로 `needs_panel` 및 `life-history`/`life-forecast` 미빌드 조건 테스트 26건은 건너뛰어졌습니다.
 - **실제 Windows OS에서의 네이티브 `msvcrt.locking` 실행**: macOS에서 `fcntl=None` + `FakeMsvcrt` 모킹으로 단위 검증했으며, 실제 Windows 호스트 실행은 미확인입니다.
-- **Playwright 브라우저 E2E 및 유료 외부 API 호출**: 본 과제 제약(유료 API 호출·맥미니 접속 금지) 및 오프라인 검증 범위에 따라 `web/scripts/e2e-*.mjs` 브라우저 실행과 실제 Upstage/EXAONE/TypeSafe/Claude API 호출은 수행하지 않았습니다.
+- **Playwright 브라우저 E2E 및 유료 외부 API 호출**: 본 과제 제약(유료 API 호출·맥미니 접속 금지) 및 오프라인 검증 범위에 따라 `web/scripts/e2e-*.mjs` 브라우저 실행과 실제 허용 공급사의 API 호출은 수행하지 않았습니다.

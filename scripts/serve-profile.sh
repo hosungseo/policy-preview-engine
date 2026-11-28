@@ -4,8 +4,9 @@
 #   scripts/serve-profile.sh korean   # Upstage Solar Mini 4 + Solar Decide, KR (probe pending)
 #   scripts/serve-profile.sh local    # Anthropic sentences + loopback tev1:4b decisions (mixed transmission)
 #   scripts/serve-profile.sh mock     # no keys, no model calls
-# Keys come from the git-ignored .env (copy .env.example; never commit it). A legacy .env.service is read when .env is absent. Local endpoints default to Ollama on this machine and
-# can be pointed elsewhere with PP_LOCAL_LLM_URL, PP_LOCAL_LLM_MODEL, PP_LOCAL_DECISION_URL, PP_LOCAL_DECISION_MODEL.
+# Keys come from the git-ignored .env (copy .env.example; never commit it).
+# A legacy .env.service is read when .env is absent. PP_LOCAL_DECISION_URL may select
+# a loopback typed System One server; an ordinary Ollama generate endpoint is insufficient.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KIND="${1:-mock}"
