@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from pp import config as pp_config, jev, lawmaking, llm
+from pp import config as pp_config, jev, lawmaking, llm, mcp_setup
 
 from . import auth, deep, jobs, profile
 from .db import Database, now
@@ -149,7 +149,7 @@ def create_app(settings: Settings | None = None, start_workers: bool = True, eva
             model_profile = profile.current()
             decision_model = jev.model()
             holdout = profile.holdout()
-        except jev.JevError as e:
+        except (jev.JevError, mcp_setup.SetupError) as e:
             raise ApiError(
                 503,
                 "config_error",
@@ -194,6 +194,20 @@ def create_app(settings: Settings | None = None, start_workers: bool = True, eva
     @app.post("/api/lint")
     def check_question(body: LintBody, user: dict = Depends(current_user)):
         return {"findings": lint.check(body.policy_text, body.question, body.options)}
+
+    @app.middleware("http")
+    async def paid_web_disabled(request,call_next):
+        path=request.url.path
+        if request.method=='POST' and (path=='/api/question-design' or
+                (path.startswith('/api/surveys/') and path.endswith('/runs')) or
+                (path.startswith('/api/runs/') and path.endswith(('/retry','/deep')))):
+            from . import paid
+            from pp import mcp_setup
+            try:paid.require(None if path=="/api/question-design" or path.endswith("/deep") else "decision")
+            except mcp_setup.SetupError as exc:
+                from fastapi.responses import JSONResponse
+                return JSONResponse(status_code=409,content={'error':mcp_setup.error_payload(exc)})
+        return await call_next(request)
 
     @app.post("/api/question-design")
     def design_questions(body: DesignBody, user: dict = Depends(current_user)):
@@ -267,6 +281,11 @@ def create_app(settings: Settings | None = None, start_workers: bool = True, eva
             problems.append(f"정책 설명은 {settings.max_policy:,}자 이내로 줄여 주세요({len(text):,}자).")
         if lint.RRN.search(text) or lint.PHONE.search(text):
             problems.append("주민등록번호·휴대전화 번호로 보이는 내용이 있습니다. 지우고 다시 입력해 주세요.")
+        from pp import pii_mask, public_rules
+        problem=public_rules.input_problem(title+'\n'+text)
+        if problem:problems.append(problem)
+        if pii_mask.mask(title+'\n'+text)[0]!=title+'\n'+text:
+            problems.append('개인정보로 보이는 내용을 지우고 공개·가상 문안만 입력해 주세요.')
         if problems:
             raise ApiError(422, "invalid_survey", " ".join(problems))
         survey_id = "s_" + secrets.token_hex(8)

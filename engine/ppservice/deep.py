@@ -280,6 +280,7 @@ def run_one(db: Database, settings: Settings, run_id: str, attempt: int, stop: t
     from pp import budget, export, llm, pipeline
 
     from .jobs import _answers, scrub
+    from . import paid
 
     stop = stop or threading.Event()
     run = db.one("SELECT * FROM runs WHERE id=?", (run_id,))
@@ -306,6 +307,7 @@ def run_one(db: Database, settings: Settings, run_id: str, attempt: int, stop: t
     os.environ["PP_SEMANTIC"] = "off"
     folder = work_dir(settings, run_id)
     try:
+        paid.require()
         people_all, panel_version = panel.load(addons="off")
         from pp import provenance
 

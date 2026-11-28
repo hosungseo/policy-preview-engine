@@ -310,8 +310,23 @@ def default_evaluate(settings: Settings) -> Callable:
         def fail(*args, **kwargs):
             raise jev.JevError("drill: PP_JEV_PROVIDER=fail")
         return fail
-    os.environ["PP_JEV_PROVIDER"] = settings.jev_provider
-    return jev.evaluate
+    from pp import providers,service
+    try:
+        selected=providers.resolve_config()
+    except providers.ProviderError as exc:
+        code=exc.code
+        def invalid(*args,**kwargs):
+            raise providers.ProviderError(code)
+        return invalid
+    if not os.environ.get('PP_DECISION_PROVIDER') and settings.jev_provider=='mock':
+        from dataclasses import replace
+        selected=replace(selected,decision=providers._model('mock','decision'))
+    def evaluate(*args,**kwargs):
+        from . import paid
+        with providers.use_config(selected):
+            paid.require('decision')
+            with jev.ask_transport(service.Credentials.from_env()):return jev.evaluate(*args,**kwargs)
+    return evaluate
 
 
 class JobRunner:
@@ -405,6 +420,8 @@ class JobRunner:
         runner = Runner(self.db, self.settings, run_id, attempt, row["user_id"], self.stop)
         t0 = time.monotonic()
         try:
+            from . import paid
+            paid.require('decision')
             people_all, version = panel.load(addons=panel.addons_setting(panel.spec_text(spec)) or "off")
             people = panel.sample(people_all, spec["n"], spec["seed"])
             runner._fenced("UPDATE runs SET panel_version=? WHERE id=? AND attempt=?", (version,))

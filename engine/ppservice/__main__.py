@@ -36,11 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = load()
     if args.cmd == "serve":
-        if (os.environ.get("PP_LLM_PROVIDER") or "").strip().lower() == "exaone":
-            if args.host not in ("127.0.0.1", "::1", "localhost"):
-                ap.error("EXAONE 연결은 로컬 비상업 검증 전용입니다. 외부 주소에 서버를 열 수 없습니다.")
-            if (os.environ.get("PP_EXAONE_LOCAL_ONLY") or "").strip() != "1":
-                ap.error("EXAONE 로컬 검증 설정(PP_EXAONE_LOCAL_ONLY=1)이 필요합니다.")
+        from pp import providers
+        providers.resolve_config()
         import uvicorn
 
         from .app import create_app

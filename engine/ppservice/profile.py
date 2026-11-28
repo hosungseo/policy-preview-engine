@@ -32,73 +32,20 @@ def _is_local(url: str) -> bool:
     return local_address(url)
 
 
-def _sentence() -> dict:
-    from pp import jev
-
-    provider = _env("PP_LLM_PROVIDER", "cli").lower()
-    if provider == "mock":
-        return {"name": "모의 응답", "where": "mock"}
-    if provider == "exaone":
-        return {"name": "제외 모델(v1 미지원)", "where": "unknown"}
-    if provider == "openai":
-        url = _env("PP_LLM_BASE_URL")
-        name = _env("PP_LLM_MODEL", "OpenAI 호환 모델")
-        if _is_local(url):
-            return {"name": name.split("/")[-1], "where": "local"}
-        return {"name": name, "where": "korean" if jev.is_korean_host(url) else "global"}
-    return {"name": "Claude", "where": "global"}
-
-
-def _decision() -> dict:
-    from pp import jev
-
-    provider = jev.provider()
-    if provider == "mock":
-        return {"name": "모의 응답", "where": "mock"}
-    if provider == "upstage":
-        if urlparse(jev.api_url()).hostname=='kr.api.upstage.ai':
-            return {'name':'Upstage KR 사용 불가(2026-11-28)','where':'unavailable'}
-        is_kr = jev.upstage_is_korean_region()
-        where = "korean" if is_kr else "global"
-        region_label = "한국 리전" if is_kr else "글로벌"
-        family = "Upstage Solar Decide Flash" if jev.model().lower() == "solar-decide-flash" else "Upstage Solar Decide"
-        return {"name": f"{family} ({jev.model()} · {region_label})", "where": where}
-    if jev.custom_endpoint():
-        return {"name": jev.model(), "where": "local" if _is_local(jev.api_url()) else "global"}
-    return {"name": "TypeSafe Jev", "where": "global"}
-
-
 def current() -> dict:
-    if _env('PP_SENTENCE_PROVIDER') or _env('PP_DECISION_PROVIDER'):
-        from pp import providers
-        try:
-            selected=providers.resolve_config()
-        except providers.ProviderError:
-            return {'kind':'unknown',**PROFILES['unknown'],'sentence':{'name':'설정 확인 필요','where':'unknown'},
-                    'decision':{'name':'설정 확인 필요','where':'unknown'},'choices':[],'probe_status':'실측 전'}
-        def info(spec):
-            where='unavailable' if spec.readiness=='unavailable' else 'mock' if spec.provider=='mock' else 'local' if spec.provider=='local' else 'global'
-            return dict(name=spec.model,model=spec.model,where=where,probe_status=spec.probe_status,destination=spec.label)
-        sentence,decision=info(selected.sentence),info(selected.decision)
-        kind='unavailable' if 'unavailable' in {sentence['where'],decision['where']} else sentence['where'] if sentence['where']==decision['where'] else 'mixed'
-        return dict(kind=kind,**PROFILES[kind],sentence=sentence,decision=decision,
-                    probe_status='unavailable' if kind=='unavailable' else 'probe pending',choices=[dict(kind=k,**PROFILES[k]) for k in ('global','korean','local')])
-    sentence, decision = _sentence(), _decision()
-    inferred = "unavailable" if "unavailable" in {sentence["where"],decision["where"]} else sentence["where"] if sentence["where"] == decision["where"] else "mixed"
-    explicit = _env("PP_MODEL_PROFILE").lower()
-    if inferred == "unavailable":
-        kind = "unavailable"
-    elif explicit in PROFILES:
-        if explicit == "korean" and not (sentence["where"] == "korean" and decision["where"] == "korean"):
-            kind = inferred
-        elif explicit == "local" and not (sentence["where"] == "local" and decision["where"] == "local"):
-            kind = inferred
-        else:
-            kind = explicit
-    else:
-        kind = inferred
-    return {"kind": kind, **PROFILES[kind], "sentence": sentence, "decision": decision,
-            "choices": [{"kind": k, **PROFILES[k]} for k in ("global", "korean", "local")]}
+    from pp import providers
+    try:
+        selected=providers.resolve_config()
+    except providers.ProviderError:
+        return {'kind':'unknown',**PROFILES['unknown'],'sentence':{'name':'설정 확인 필요','where':'unknown'},
+                'decision':{'name':'설정 확인 필요','where':'unknown'},'choices':[],'probe_status':'실측 전'}
+    def info(spec):
+        where='unavailable' if spec.readiness=='unavailable' else 'mock' if spec.provider=='mock' else 'local' if spec.provider=='local' else 'global'
+        return dict(name=spec.model,model=spec.model,where=where,probe_status=spec.probe_status,destination=spec.label)
+    sentence,decision=info(selected.sentence),info(selected.decision)
+    kind='unavailable' if 'unavailable' in {sentence['where'],decision['where']} else sentence['where'] if sentence['where']==decision['where'] else 'mixed'
+    return dict(kind=kind,**PROFILES[kind],sentence=sentence,decision=decision,
+                probe_status={'sentence':sentence['probe_status'],'decision':decision['probe_status']},choices=[dict(kind=k,**PROFILES[k]) for k in ('global','korean','local')])
 
 
 def holdout() -> dict | None:

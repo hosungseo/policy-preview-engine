@@ -74,6 +74,9 @@ def _validate_review(data: dict) -> dict:
 
 def draft(title: str, text: str) -> list[dict]:
     """Elephant: candidate questions with the passage each rests on (kept only if it is really in the text)."""
+    from pp import paid_boundary
+    text=paid_boundary.public_text(text)
+    title=paid_boundary.mask_text(title)
     out = llm.complete_json("question_draft", DRAFT_SYSTEM, draft_prompt(title, prompts.clip(text, 6000)),
                             model=config.SYNTH_MODEL, validate=_validate_draft)
     flat = " ".join(text.split())
@@ -90,6 +93,10 @@ def draft(title: str, text: str) -> list[dict]:
 
 def review(text: str, question: str, options: list[str]) -> dict:
     """Goldfish: a fresh call with only the notice and this one question."""
+    from pp import paid_boundary
+    text=paid_boundary.public_text(text)
+    question=paid_boundary.mask_text(question)
+    options=paid_boundary.mask_payload(options)
     out = llm.complete_json("question_review", REVIEW_SYSTEM, review_prompt(prompts.clip(text, 6000), question, options),
                             model=config.SYNTH_MODEL, validate=_validate_review)
     issues = [{"kind": str(i.get("kind", "")).strip(), "message": str(i.get("message", "")).strip()}
@@ -147,6 +154,11 @@ def _rank(c: dict) -> tuple:
 
 
 def propose(title: str, text: str, evaluate: Callable | None = None, pilot_n: int = 40, workers: int = 4) -> dict:
+    from .. import paid
+    from pp import paid_boundary
+    paid.require()
+    text=paid_boundary.public_text(text)
+    title=paid_boundary.mask_text(title)
     candidates = draft(title, text)
 
     def check(c: dict) -> dict:

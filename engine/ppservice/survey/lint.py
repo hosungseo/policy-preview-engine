@@ -49,7 +49,10 @@ def check(policy_text: str, question: str, options: list[str]) -> list[dict]:
     if ELECTION.search(text):
         found.append(_f("election", "block", "선거·정당·후보·지지도에 관한 문항은 다룰 수 없습니다.",
                         "공직선거법 제86조 제1항 제3호는 공무원이 정당 또는 후보자에 대한 지지도를 조사하거나 발표하는 행위를 금지합니다."))
-    if RRN.search(policy_text + text) or PHONE.search(policy_text + text):
+    from pp import pii_mask, public_rules
+    problem=public_rules.input_problem(policy_text)
+    if problem:found.append(_f("public_only", "block", problem))
+    if pii_mask.mask(policy_text+text)[0]!=policy_text+text or RRN.search(policy_text + text) or PHONE.search(policy_text + text):
         found.append(_f("personal", "block", "주민등록번호·휴대전화 번호로 보이는 내용이 있습니다. 지우고 다시 입력해 주세요."))
     hit = DOUBLE.search(q)
     if hit:

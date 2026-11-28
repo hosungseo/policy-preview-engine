@@ -57,10 +57,12 @@ def jev_questions(options: list[str], reverse: bool = False) -> dict:
 
 
 def state_for(arm: str, spec: dict, person: dict) -> dict:
-    text = spec["policy_text"].strip()
+    from pp import paid_boundary
+    text = paid_boundary.public_text(spec["policy_text"].strip())
     if arm == "placebo":
         text += "\n" + PLACEBO
-    return {"policy": {"title": spec["title"], "text": text}, "question": spec["question"], "person": person["profile"]}
+    return paid_boundary.mask_payload({"policy": {"title": spec["title"], "text": text},
+                                       "question": spec["question"], "person": person["profile"]})
 
 
 def normalize(probs: dict, keys: list[str]) -> list[float]:
