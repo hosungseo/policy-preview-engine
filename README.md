@@ -481,15 +481,16 @@ cd engine
 공급사별 키로 문장 모델과 판단 모델을 따로 고를 수 있습니다. 기본값은 **Claude Haiku 5.5와 Jev**입니다.
 새 공급사는 **실측 전(검증 안 됨)**입니다. 키가 있다는 사실을 연결 성공이나 품질 검증으로 표시하지 않습니다.
 Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로 표시합니다. 아직 “국내 처리 사용 가능”을 보증하지 않습니다.
+2026-11-28 소액 연결 시험은 Anthropic 이유 JSON만 통과했고 검토 호출 및 Upstage KR 첫 문장 호출은 실패했습니다. Solar Decide KR의 별도 첫 판단 호출은 HTTP 404로 실패했고, 후속 경로 확인에서 한국 리전은 이 판단 경로를 제공하지 않는 것으로 확인했습니다. beta 동의 403은 아니었습니다. 재시도·글로벌 우회 없이 멈췄으며 Flash는 호출하지 않았습니다. 키 존재를 성공으로 표시하지 않고 기존 미검증 상태를 유지합니다.
 
 | 역할 | 선택 값 | 모델 | 키 | 상태 |
 |---|---|---|---|---|
-| 문장 | `anthropic` (기본) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | 기존 모델 실측, 새 구조화 출력 계약은 M7 확인 전 |
+| 문장 | `anthropic` (기본) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | 2026-11-28 이유 JSON 통과, 검토 호출 실패: 새 계약 검증 미완료 |
 | 문장 | `openai` | `gpt-6-luna` | `OPENAI_API_KEY` | 실측 전(검증 안 됨) |
 | 문장 | `google` | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` | 실측 전(검증 안 됨) |
-| 문장 | `upstage` | `solar-mini-4` (고정판 `solar-mini-4-260922` 선택 가능) | `UPSTAGE_API_KEY` | 실측 전(검증 안 됨) |
+| 문장 | `upstage` | `solar-mini-4` (고정판 `solar-mini-4-260922` 선택 가능) | `UPSTAGE_API_KEY` | 2026-11-28 KR 첫 문장 호출 실패; global·고정판은 실측 전 |
 | 판단 | `typesafe` (기본) | `jev-latest` | `TYPESAFE_API_KEY` | 기존 계약, 키 유효성은 실행 전 알 수 없음 |
-| 판단 | `upstage` | `solar-decide` / `solar-decide-flash` | `UPSTAGE_API_KEY` | beta, 실측 전(검증 안 됨) |
+| 판단 | `upstage` | `solar-decide` / `solar-decide-flash` | `UPSTAGE_API_KEY` | 2026-11-28 KR 판단 경로 미제공 확인; global 모델 호출은 실측 전 |
 | 판단 | `local` | `tev1:4b` | 선택 `PP_JEV_API_KEY` | loopback 설치 담당자 확인 |
 | 판단 | `none` | 사용 안 함 | 없음 | 문장 소표본 대체를 견적에 표시 |
 | 판단 | `openai` / `google` | OpenAI Decisions / `gemini-decision-1` | 해당 공급사 키 | **pending, 유료 선택 불가**. 공식 요청·응답 예제 고정 필요 |
@@ -500,7 +501,7 @@ Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로
 임의 OpenAI 호환 주소·CLI 구독 인증으로 공개 유료 실행을 우회할 수 없습니다. 학습 동의형 `-contributor` 모델도 선택할 수 없습니다.
 
 - **보내는 곳**: Anthropic은 미국, OpenAI·Google은 해외, TypeSafe는 서버 위치 확인 필요입니다.
-- **Upstage 리전**: 기본 `PP_UPSTAGE_REGION=global`은 서버 위치 확인 필요입니다. `kr`은 고정 한국 주소를 선택하지만 M7 실측 전입니다. KR 실패를 글로벌 주소로 바꾸지 않습니다.
+- **Upstage 리전**: 기본 `PP_UPSTAGE_REGION=global`은 서버 위치 확인 필요입니다. `kr`은 고정 한국 주소를 선택하지만 2026-11-28 첫 문장 호출이 실패해 연결 검증을 마치지 못했습니다. KR 실패를 글로벌 주소로 바꾸지 않습니다.
 - **Google 정책**: `PP_GOOGLE_BILLING_TIER=paid`는 사용자의 유료 프로젝트 확인일 뿐 엔진의 계정 보증이 아닙니다. 무료 등급은 학습·사람 검토 정책이 다릅니다.
 - **선택 명료성**: `TYPESAFE_API_KEY`가 있으면 별도 TypeSafe 단계가 추가됩니다. Upstage 두 역할을 골라도 이 단계가 켜지면 Upstage에만 보내는 구성이 아닙니다.
 - **로컬 판단**: `PP_JEV_URL=http://127.0.0.1:11434/v1/systemone`과 `PP_DECISION_MODEL=tev1:4b`를 사용합니다. loopback만 허용하고 그 서버에는 `PP_JEV_API_KEY`만 보냅니다. 로컬 판단을 골라도 문장 단계는 선택한 외부 공급사에 전송될 수 있습니다.
