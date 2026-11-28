@@ -96,7 +96,7 @@ def run(vendor,output):
                                     text,_,_,types=sentence.parse(request.spec.provider,raw)
                                     row['non_text_block_types']=types
                                     value=llm.extract_json(text)
-                                    if request.task=='react':react.validate_grounded_reaction(value,PERSON)
+                                    if request.task=='react':react.validate_grounded_reaction(value,PERSON,NOTICE)
                                     if request.task=='review_lens':review_lenses.validate(value)
                                     if request.task=='law_extract':law_check.validate_extract(value)
                                     if request.task=='law_judge':law_check.validate_judge(value)

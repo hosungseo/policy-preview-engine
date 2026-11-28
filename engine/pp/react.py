@@ -61,12 +61,18 @@ def unstated_transport_inference(reason, profile):
     return bool(re.search(causal,reason) and re.search(transport,reason) and not re.search(transport,profile))
 
 
-def validate_grounded_reaction(data, person):
+def validate_grounded_reaction(data, person, policy_text=""):
     clean=normalize_reaction(data)
     profile='\n'.join(str(person.get(key,'')) for key in (
         'profile','persona','professional_persona','family_persona','cultural_background'))
     if unstated_transport_inference(clean['reason'],profile):
         raise ValueError('unsupported_situation')
+    # Only flag an explicit, unsupported age threshold for losing travel access.
+    # Other numbers (route IDs, costs) and general eligibility claims need human review.
+    thresholds=re.findall(r'(?<!\d)(\d{1,3})(?:세)?부터\s*못\s*타',clean['reason'])
+    stated=policy_text+'\n'+profile
+    if policy_text and any(not re.search(r'(?<!\d)'+age+r'(?!\d)',stated) for age in thresholds):
+        raise ValueError('unsupported_age_threshold')
     return clean
 
 
@@ -115,7 +121,7 @@ def run_reactions(people: list[dict], policy_text: str, out_path: Path, *,
 
     def one(person: dict) -> dict:
         data = llm.complete_json("react", prompts.REACT_SYSTEM, prompt_for(person),
-                                 model=model, validate=lambda data: validate_grounded_reaction(data,person))
+                                 model=model, validate=lambda data: validate_grounded_reaction(data,person,policy_text))
         return {"uuid": person["uuid"], "input_hash": hashes[person["uuid"]], **data}
 
     with ThreadPoolExecutor(max_workers=workers) as pool, open(out_path, "a", encoding="utf-8") as sink:
