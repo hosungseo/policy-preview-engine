@@ -127,6 +127,7 @@ def test_estimate_splits_costs_with_jev_and_upstage(monkeypatch):
     assert stages["distribution"]["n"] == 5000
     assert stages["distribution"]["estimated_cost_usd"]["high"] > 0
     assert result["estimated_cost_usd"]["high"] == pytest.approx(sum(s["estimated_cost_usd"]["high"] for s in stages.values()), abs=.0001)
+    assert result["estimated_cost_usd"]["mid"] == pytest.approx(sum(s["estimated_cost_usd"]["mid"] for s in stages.values()), abs=.0001)
 
 
 def exact_baseline():

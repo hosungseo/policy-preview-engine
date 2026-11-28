@@ -195,6 +195,7 @@ def test_prompts_list_boxes_and_render_with_next_step(server):
             "read_result": await session.get_prompt("read_result", {"run_id": "abc123"}),
             "more_numbers": await session.get_prompt("more_numbers", {"run_id": "abc123", "question": "60대만 보면?"}),
             "field_notes": await session.get_prompt("field_notes", {"notes": "11월 20일 경로당 방문 메모"}),
+            "review_first": await session.get_prompt("review_first", {"policy_text": policy}),
         }
         return listed, rendered
     listed, rendered = session_run(server, scenario)

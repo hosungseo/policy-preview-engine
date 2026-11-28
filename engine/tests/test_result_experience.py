@@ -134,8 +134,10 @@ def test_summary_large_prose_is_bounded_without_mutating_full_result(fake_models
 def test_restart_and_invalid_view_are_actionable(fake_models):
     jobs = Jobs()
     try:
-        with pytest.raises(KeyError, match='재시작'):
+        from pp import mcp_setup
+        with pytest.raises(mcp_setup.SetupError, match='재시작') as caught:
             jobs.get('missing')
+        assert caught.value.code == 'run_not_found'
         with pytest.raises(service.RequestError, match='estimate'):
             jobs.start_planned(plan_id='lost')
         with pytest.raises(service.RequestError, match='view'):

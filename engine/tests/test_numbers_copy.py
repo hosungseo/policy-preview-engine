@@ -96,6 +96,9 @@ def test_number_formats_keep_minorities_and_add_up():
 
 
 BAD = [
+    ("검토로 효과가 입증되었습니다", "proven_effect"),
+    ("문안을 고쳐 시민이 더 잘 이해한다", "proven_effect"),
+    ("이해도가 30% 높아졌다", "proven_effect"),
     ("국민의 47%가 찬성", "real_subject"),
     ("도시철도 무임승차 연령 상향 여론조사 결과 — 5,000명 응답, 찬성 47% · 반대 38% · 모름 15% "
      "(표본오차 ±1.4%p). 국민 다수가 찬성 쪽으로 나타났다.", "survey"),
@@ -293,6 +296,7 @@ def test_numbers_reach_the_assistant_through_mcp_unchanged(monkeypatch, mode):
         jobs.close()
     assert not response.isError
     expected = summary_card.build(archived_examples.load("subway-free-ride"), response.structuredContent["id"])["text"]
+    expected += "\n" + response.structuredContent["review_example"]["text"]
     text = response.content[0].text
     assert text == expected and nc.BANNER in text and "| 60대 | 893명 | 39% | 61% | -8%p |" in text
     assert response.structuredContent["safety_gate"]["findings"] == []

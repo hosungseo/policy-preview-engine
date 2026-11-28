@@ -208,7 +208,7 @@ def test_genuine_stdio_without_transport_stub(tmp_path):
                 assert not trial_full.isError and not trial_saved.isError
                 assert json.loads((tmp_path / "trial.json").read_text()) == trial_full.structuredContent["result"]
                 estimated = await session.call_tool("estimate", {"policy_text": "교통비 지원 정책안", "sample": 12})
-                assert estimated.structuredContent["estimated_cost_usd"] == {"low": 0, "high": 0}
+                assert estimated.structuredContent["estimated_cost_usd"] == {"low": 0, "mid": 0, "high": 0}
                 wrong_id = await session.call_tool("get_run", {"id": estimated.structuredContent["plan_id"]})
                 assert wrong_id.isError and wrong_id.structuredContent["code"] == "plan_id_as_run_id"
                 assert wrong_id.structuredContent["message"] == "이 번호는 견적 번호입니다. 실행 번호를 넣으세요."

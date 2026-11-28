@@ -87,7 +87,7 @@ def test_mock_review_loop_stdio(offline_env, tmp_path):
         async with connection(offline_env) as session:
             setup = await call(session, "check_setup")
             assert setup["ready_by_kind"]["review"]
-            example = await call(session, "try_example")
+            example = await call(session, "try_example", summary=False)
             assert example["review_example"]["hand_authored"]
             assert example["review_example"]["approval_status"] == "pending_owner"
             assert example["review_example"]["cost_usd"] == 0
@@ -156,7 +156,7 @@ def test_incomplete_rejection_and_public_confirmation_stdio(offline_env):
             assert "여기서 멈춰도 됩니다" not in second["summary"]["text"]
             blockers = [f for r in [first, second] for f in r["findings"] if f["severity"] == "block"]
             rejected = await call(session, "apply_fixes", dict(review_id=[first["id"], second["id"]],
-                reject=[dict(number=f["number"], reason="담当 창구에서 확인한 접수 안내") for f in blockers]))
+                reject=[dict(number=f["number"], reason="담당 창구에서 확인한 접수 안내") for f in blockers]))
             assert rejected["schema"] == "pp.case/1" and len(rejected["versions"]) == 1
             assert len(rejected["decisions"]) == len(blockers)
             assert rejected["state"]["stop"] == "may_stop"
