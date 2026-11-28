@@ -87,6 +87,39 @@ async def review(session, **args):
             await asyncio.sleep(.01)
 
 
+def test_p7_law_fixture_bridge_stdio(offline_env, monkeypatch, tmp_path):
+    from pathlib import Path
+    from pp import law_check
+    monkeypatch.setenv('PP_EGM_LAWCHECK', '1')
+    monkeypatch.setenv('PP_SAFETY_GATE', 'block')
+    fixture = Path(__file__).parent / 'fixtures/law_check'
+    async def scenario():
+        async with connection(offline_env) as session:
+            for filename in ('cases.json', 'cases-ordinance.json'):
+                rows = json.loads((fixture / filename).read_text())['cases']
+                text = (fixture / 'sample-input.md').read_text() if filename == 'cases.json' else '\n'.join(c['claim'] for c in rows)
+                quote = await call(session, 'estimate', dict(kind='law_check', policy_text=text, public_check=PUBLIC))
+                started = await call(session, 'start_run', dict(plan_id=quote['plan_id']))
+                async with asyncio.timeout(20):
+                    while True:
+                        state = await call(session, 'get_run', dict(id=started['id']))
+                        if state['status'] in {'completed', 'failed'}:
+                            assert state['status'] == 'completed', state
+                            break
+                        await asyncio.sleep(.01)
+                result = state['result']
+                assert [c['verdict'] for c in result['claims']] == [c['expected'] for c in rows]
+                assert result['summary']['text'].splitlines()[-2] == law_check.NOTICE
+                if filename == 'cases.json':
+                    fixed = await call(session, 'apply_fixes', dict(review_id=result['id'], accept=['법2']))
+                    item = next(i for i in fixed['intent']['items'] if i['source'] == 'law:법2')
+                    await call(session, 'check_intent', dict(from_id=fixed['id'], release=[dict(item_id=item['item_id'], kind='intended', reason='수정 의도')]), code='release_rejected')
+                    await call(session, 'apply_fixes', dict(review_id=result['id'], reject=[dict(number='법3', reason='확인 전')]), code='decision_rejected')
+                    saved = await call(session, 'save_review', dict(id=result['id'], path=str(tmp_path / 'saved')))
+                    assert len(saved['paths']) == 2
+    asyncio.run(scenario())
+
+
 def test_mock_review_loop_stdio(offline_env, tmp_path):
     async def scenario():
         async with connection(offline_env) as session:
@@ -201,7 +234,9 @@ def test_law_fixtures_integrated():
     root = Path(__file__).resolve().parents[2]
     subprocess.run(["git", "merge-base", "--is-ancestor", "ae3bcc3", "HEAD"], cwd=root, check=True)
     folder = Path(__file__).parent / "fixtures" / "law_check"
-    assert {p.name for p in folder.iterdir()} == {"README.md", "cases.json", "cases-ordinance.json", "sample-input.md"}
+    assert {p.name for p in folder.iterdir()} == {"README.md", "cases.json", "cases-ordinance.json", "sample-input.md", "result.md", "prompts"}
+    from pp import law_check
+    assert len(law_check.verify_pin()) == 7
     for name, expected in [("cases.json", {"correct": 2, "wrong": 3, "conditional": 1}),
                             ("cases-ordinance.json", {"correct": 2, "wrong": 4, "needs_check": 1, "split_by_date": 1})]:
         cases = json.loads((folder / name).read_text())["cases"]
