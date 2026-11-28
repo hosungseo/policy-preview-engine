@@ -44,7 +44,13 @@
 | `web/public/series/housing-map/people-00.json` ~ `people-19.json` | 지도에서 점을 누를 때 보이는 1만 명의 인물 카드(나이·직업·가구·주거·서술 한 줄)와 대책별 답 | Nemotron-Personas-Korea 인물 서술 + 이 프로젝트 생성(TypeSafe Jev) | 인물 서술: CC BY 4.0 / 생성 결과: Apache-2.0 | `python -m pp peoplemap` |
 | 국토교통부 실거래가 자료 (공공데이터포털 오픈API 8종, 원자료는 저장소에 없음) | 「부동산 거래신고 등에 관한 법률」에 따라 신고된 매매·전월세 거래 | 제공기관 국토교통부, 공공데이터포털: 「국토교통부_아파트 매매 실거래가 자료」 https://www.data.go.kr/data/15126469/openapi.do · 「국토교통부_아파트 전월세 실거래가 자료」 https://www.data.go.kr/data/15126474/openapi.do · 「국토교통부_연립다세대 매매 실거래가 자료」 https://www.data.go.kr/data/15126467/openapi.do · 「국토교통부_연립다세대 전월세 실거래가 자료」 https://www.data.go.kr/data/15126473/openapi.do · 「국토교통부_단독/다가구 매매 실거래가 자료」 https://www.data.go.kr/data/15126465/openapi.do · 「국토교통부_단독/다가구 전월세 실거래가 자료」 https://www.data.go.kr/data/15126472/openapi.do · 「국토교통부_오피스텔 매매 실거래가 자료」 https://www.data.go.kr/data/15126464/openapi.do · 「국토교통부_오피스텔 전월세 실거래가 자료」 https://www.data.go.kr/data/15126475/openapi.do | **이용허락범위 제한 없음**, 무료(8종 모두 포털 표시, 2026-11-27 확인) | `engine/scripts/fetch_rtms.py`(서비스 이름 RTMSDataSvcAptTrade·AptRent·RHTrade·RHRent·SHTrade·SHRent·OffiTrade·OffiRent). 이 자료를 쓰는 공개 파일: `engine/series/official/housing_market.json`, `web/public/series/housing.json` |
 
-테스트가 쓰는 인물·정책은 테스트 코드 안에서 합성으로 만들며, 따로 둔 데이터 파일은 없습니다.
+테스트 코드 안에서 만든 합성 인물·정책 외에 다음 시험 자료도 함께 배포합니다.
+
+| 파일 | 내용·만든 방식과 날짜 | 출처·이용 근거 |
+|---|---|---|
+| `engine/tests/fixtures/lawmaking_search.html` | 제목 검색(`lsNm`)과 중복 항목 제거 시험을 위해 손으로 작성한 최소 대표 HTML. 공개 공고 ID와 저장소 시험에서 이미 쓰던 제목·기관·법령종류·날짜로 가상 표 행을 구성함. 2026-11-28 수록(`655a770`, 작성자 확인). | 저장소의 자체 작성 시험 자료로 Apache-2.0. 공개 공고 메타데이터(ID·제목·기관·법령종류·날짜)만 포함하며 공고 본문이나 페이지 본문을 복사하지 않음. 실제 페이지를 가져오거나 저장·축약한 사본이 아님. |
+| `engine/tests/fixtures/lawmaking_recent.html` | 검색어 없는 최신 목록의 중복 항목 제거·마감일 필터 시험을 위해 손으로 작성한 최소 대표 HTML. 공개 공고 ID와 저장소 시험에서 이미 쓰던 제목·기관·법령종류·날짜로 가상 표 행을 구성함. 2026-11-28 수록(`655a770`, 작성자 확인). | 저장소의 자체 작성 시험 자료로 Apache-2.0. 공개 공고 메타데이터(ID·제목·기관·법령종류·날짜)만 포함하며 공고 본문이나 페이지 본문을 복사하지 않음. 실제 페이지를 가져오거나 저장·축약한 사본이 아님. |
+| `engine/tests/fixtures/law_check/` | 법령·조례·별표 원문 발췌와 시험용 가상 공고문. 기준일은 각 파일의 `checked_on`(2026-11-28 검증). | [시험 자료 설명](../engine/tests/fixtures/law_check/README.md)에 원문 출처와 범위를 명시함. 법령·조례·규칙 원문은 「저작권법」 제7조제1호의 보호받지 못하는 저작물이며, 공고문은 실제 공고를 복사한 것이 아닌 가상 문안. 저장소 자체 작성 시험 문안·코드는 Apache-2.0, 법령 원문은 이 라이선스로 재허락하지 않음. |
 
 ## 정책브리핑 원문 출처 표시
 
