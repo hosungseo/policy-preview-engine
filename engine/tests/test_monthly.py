@@ -266,20 +266,18 @@ def test_manual_resolve_requires_terminal_and_confirmation(monkeypatch, capsys):
 
 
 def test_deep_increment_only_and_spending_counts_even_after_failure():
-    ledger = budget.Budget(path=config.data_dir() / "deep.json", account_deep=True)
-    with pytest.raises(RuntimeError), ledger.scope(), budget.use_prices({"llm": (1000, 0)}):
-        with ledger.attempt("llm:summary", "p"):
-            budget.record_usage({"input_tokens": 100, "output_tokens": 0})
-        raise RuntimeError("partial")
-    assert entries()[0]["kind"] == "deep" and entries()[0]["settled_krw"] == 160
-    with ledger.scope():
-        pass
-    assert len(entries()) == 1
-    with ledger.scope(), budget.use_prices({"llm": (1000, 0)}), ledger.attempt("llm:summary", "p"):
-        budget.record_usage({"input_tokens": 100, "output_tokens": 0})
-    assert [(e["from_index"], e["to_index"]) for e in entries()] == [(0, 1), (1, 2)]
-    assert monthly.cap_check(1)["month"]["settled"] == 320
-    assert monthly.status()["this_month"]["out_of_ledger_krw"] == 320
+    ledger=budget.Budget(budget.Limits(max_cost_usd=6),path=config.data_dir()/'deep.json',account_deep=True)
+    with pytest.raises(RuntimeError),ledger.scope(),budget.use_prices({'llm':(1000,0)}):
+        assert entries()[0]['status']=='reserved'
+        with ledger.attempt('llm:summary','p'):
+            budget.record_usage({'input_tokens':100,'output_tokens':0})
+        raise RuntimeError('partial')
+    assert entries()[0]['kind']=='deep' and entries()[0]['settled_krw']==160
+    with pytest.raises(mcp_setup.SetupError) as caught:
+        with ledger.scope():pytest.fail('paid resume without fresh estimate')
+    assert caught.value.code=='estimate_required'
+    assert len(entries())==1
+    assert monthly.status()['this_month']['settled_krw']==160
 
 
 def test_mock_never_touches_monthly_files_or_locks(monkeypatch):
@@ -379,7 +377,7 @@ def test_interior_journal_corruption_fails_closed():
 
 
 def test_deep_journal_identity_does_not_disclose_local_path():
-    ledger = budget.Budget(path=config.data_dir() / "sensitive-local-name.json", account_deep=True)
+    ledger = budget.Budget(budget.Limits(max_cost_usd=1), path=config.data_dir() / "sensitive-local-name.json", account_deep=True)
     with ledger.scope(), budget.use_prices({"llm": (1, 0)}), ledger.attempt("llm:summary", "p"):
         budget.record_usage({"input_tokens": 1, "output_tokens": 0})
     encoded = json.dumps(entries())

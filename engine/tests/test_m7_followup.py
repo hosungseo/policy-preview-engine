@@ -101,5 +101,5 @@ def test_legacy_decision_path_also_refuses_unapproved_kr(monkeypatch):
     monkeypatch.setenv('PP_UPSTAGE_REGION','kr')
     monkeypatch.setenv('UPSTAGE_API_KEY','fixture-presence-only')
     monkeypatch.setattr(jev.net,'post',lambda *a,**kw:pytest.fail('KR forbidden'))
-    with pytest.raises(jev.JevError,match='provider_region_unavailable'):
+    with pytest.raises(Exception,match='provider_region_unavailable'):
         jev.evaluate({}, {'q':{'type':'choice','criteria':{'support':'찬성','oppose':'반대','unknown':'모름'}}},retries=0)

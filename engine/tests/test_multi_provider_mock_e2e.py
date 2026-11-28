@@ -72,6 +72,8 @@ def test_role_matrix_and_none_through_public_paid_path(fake_vendors,monkeypatch,
         return
     result=service.run_policy('교통비를 지원하는 가상 공개 정책안입니다.',sample=3,decision_sample=5,
                               limits=budget.Limits(max_retries=0,max_cost_usd=.5))
+    assert result['execution_inputs']['models']['provider']==sentence
+    assert result['execution_inputs']['models']['model']==providers.resolve_config().sentence.model
     assert result['budget']['cost_status']=='known'
     assert result['budget']['cost_usd']>0
     assert any(r.spec.provider==sentence and r.spec.role=='sentence' for r in fake_vendors)
@@ -122,8 +124,11 @@ def test_global_snapshot_and_clarity_destinations_stay_separate(fake_vendors,mon
     monkeypatch.setenv('PP_DECISION_PROVIDER','upstage')
     monkeypatch.setenv('PP_UPSTAGE_REGION','global')
     monkeypatch.setenv('TYPESAFE_API_KEY','fixture-typesafe')
+    monkeypatch.setenv('PP_JEV_MODEL','solar-decide')
     result=service.run_policy('교통비를 지원하는 가상 공개 정책안입니다.',sample=3,decision_sample=5)
     assert result['clarity']['available']
+    assert result['execution_inputs']['models']['provider']=='upstage'
+    assert result['execution_inputs']['models']['clarity_model']=='jev-latest'
     assert any(r.spec.provider=='typesafe' for r in fake_vendors)
     assert all(r.spec.origin=='https://api.upstage.ai' for r in fake_vendors if r.spec.provider=='upstage')
     assert all(r.spec.model=='solar-mini-4-260922' for r in fake_vendors if r.spec.role=='sentence')

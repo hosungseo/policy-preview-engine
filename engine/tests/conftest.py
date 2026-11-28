@@ -101,3 +101,25 @@ def persona_db(tmp_path, monkeypatch):
     monkeypatch.setenv("PP_PERSONA_DB", str(path))
     monkeypatch.setenv("PP_DATA_DIR", str(tmp_path / "data"))
     return path
+
+
+@pytest.fixture(autouse=True)
+def isolated_engine_data(tmp_path, monkeypatch):
+    """Offline tests must never alter the user's installed ledger or cases."""
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path / 'data'))
+
+
+@pytest.fixture
+def paid_provider(tmp_path, monkeypatch):
+    """A real monthly reservation, without freezing a fixture's provider selection."""
+    from pp import monthly, budget, service
+    reservation=monthly.reserve('ask',1)
+    ledger=budget.Budget(budget.Limits(max_cost_usd=1),path=reservation.path,lock_handle=reservation.handle)
+    ledger.monthly_reserved=True
+    try:
+        with ledger.scope(), budget.use_prices(service.model_prices()):yield ledger
+    finally:
+        # Some cache tests deliberately change PP_DATA_DIR to a different isolated root.
+        monkeypatch.setenv('PP_DATA_DIR',str(reservation.path.parents[2]))
+        monthly.settle(reservation,ledger.snapshot())
+        reservation.close()

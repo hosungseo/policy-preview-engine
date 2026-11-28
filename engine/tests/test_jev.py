@@ -1,3 +1,4 @@
+from planned_helpers import fake_provider_http
 import json
 
 import pytest
@@ -78,7 +79,7 @@ def test_run_jev_panel_resumes(tmp_path, monkeypatch):
     assert len(out.read_text(encoding="utf-8").splitlines()) == 6
 
 
-def test_http_errors_are_retried_then_raised(monkeypatch):
+def test_http_errors_are_retried_then_raised(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.setenv("TYPESAFE_API_KEY", "apikey_test")
     attempts = {"n": 0}
@@ -87,7 +88,7 @@ def test_http_errors_are_retried_then_raised(monkeypatch):
         attempts["n"] += 1
         raise jev.net.NetError("offline")
 
-    monkeypatch.setattr(jev.net, "post", boom)
+    fake_provider_http(monkeypatch, boom)
     monkeypatch.setattr(jev.time, "sleep", lambda s: None)
     with pytest.raises(jev.JevError):
         jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, retries=2)
@@ -121,21 +122,21 @@ def test_assign_issues_keeps_only_confident_members(monkeypatch):
     assert stats == {"reactions": 4, "llm_assigned": 3, "jev_assigned": 2, "both": 1, "agreement": 1.0, "threshold": 0.5}
 
 
-def test_usage_is_recorded_per_label(monkeypatch):
+def test_usage_is_recorded_per_label(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.setenv("TYPESAFE_API_KEY", "apikey_test")
 
     def fake_post(url, body, headers, timeout=0):
-        out = {"answers": {"q": {"type": "noul", "noul": 0.5}}, "usage": {"input_tokens": 1200, "output_tokens": 3}}
+        out = {"answers": {"q": {"type": "noul", "noul": 0.5}}, "usage": {"input_tokens": 1000, "output_tokens": 3}}
         return json.dumps(out).encode("utf-8")
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     jev.reset_usage()
     for _ in range(3):
         jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, label="panel")
     jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, label="assign")
     used = jev.usage()
-    assert used["panel"]["calls"] == 3 and used["panel"]["input_tokens"] == 3600
+    assert used["panel"]["calls"] == 3 and used["panel"]["input_tokens"] == 3000
     assert used["assign"]["calls"] == 1 and used["panel"]["seconds"] >= 0
     assert jev.cost_usd(1_000_000) == 0.042
     jev.reset_usage()
@@ -238,36 +239,21 @@ def test_score_questions_asks_every_question_per_person(monkeypatch):
     assert all(set(r["asks"]) == {"0", "1"} and all(0 <= v <= 1 for v in r["asks"].values()) for r in rows)
 
 
-def test_cache_reuses_answers_keeps_option_order_and_can_be_bypassed(tmp_path, monkeypatch):
-    monkeypatch.setenv("PP_JEV_PROVIDER", "api")
-    monkeypatch.setenv("TYPESAFE_API_KEY", "apikey_test")
-    monkeypatch.setenv("PP_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("PP_JEV_CACHE", "1")
-    calls = {"n": 0}
-
-    def fake_post(url, body, headers, timeout=0):
-        calls["n"] += 1
-        assert headers["Authorization"] == "Bearer apikey_test"  # the API key, never the cache key
-        return json.dumps({"answers": {"q": {"type": "noul", "noul": 0.5}},
-                           "usage": {"input_tokens": 1000}}).encode("utf-8")
-
-    monkeypatch.setattr(jev.net, "post", fake_post)
-    jev.reset_usage()
-    q = {"q": {"type": "noul", "instructions": "x"}}
-    a = jev.evaluate("same state", q, label="t")
-    b = jev.evaluate("same state", q, label="t")
-    assert a == b and calls["n"] == 1
-    jev.evaluate("same state", q, label="t", cache=False)
-    jev.evaluate("other state", q, label="t")
-    assert calls["n"] == 3
-    ab = {"q": {"type": "choice", "instructions": "x", "criteria": {"a": None, "b": None}}}
-    ba = {"q": {"type": "choice", "instructions": "x", "criteria": {"b": None, "a": None}}}
-    jev.evaluate("s", ab, label="t")
-    jev.evaluate("s", ba, label="t")
-    assert calls["n"] == 5  # reversed options are a different question, not a cache hit
-    used = jev.usage()["t"]
-    assert used["calls"] == 5 and used["cached"] == 1 and used["input_tokens"] == 5000
-    assert (tmp_path / "jev-cache.sqlite").exists()
+def test_cache_reuses_answers_keeps_option_order_and_can_be_bypassed(tmp_path, monkeypatch, paid_provider):
+    # Public paid calls no longer reuse the legacy unversioned answer cache.
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
+    monkeypatch.setenv('TYPESAFE_API_KEY', 'fixture-key')
+    monkeypatch.setenv('PP_JEV_CACHE', '1')
+    calls=[]
+    def fake(url, body, **kwargs):
+        calls.append(json.loads(body))
+        return json.dumps({'answers':{'q':{'type':'noul','noul':.5}},'usage':{'input_tokens':10}})
+    fake_provider_http(monkeypatch,fake)
+    for cache in (True,True,False):
+        assert jev.evaluate('state',{'q':{'type':'noul'}},cache=cache)['answers']['q']['noul']==.5
+    assert len(calls)==3
+    assert not (tmp_path/'jev-cache.sqlite').exists()
 
 
 SEGS = [{"id": "s1", "label": "가. 기준 연령", "text": "무임승차 기준 연령을 70세로 올린다."},
@@ -351,7 +337,7 @@ def test_read_hearing_reads_every_speech(monkeypatch):
     assert all(-2 <= r["stance"] <= 2 and set(r["marks"]) == set(jev_panel.TURN_MARKS) for r in reads)
 
 
-def test_auth_errors_fail_fast(monkeypatch):
+def test_auth_errors_fail_fast(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.setenv("TYPESAFE_API_KEY", "apikey_test")
     attempts = {"n": 0}
@@ -360,8 +346,9 @@ def test_auth_errors_fail_fast(monkeypatch):
         attempts["n"] += 1
         raise jev.net.HTTPError(401, {}, b"Unauthorized")
 
-    monkeypatch.setattr(jev.net, "post", always_401)
-    with pytest.raises(jev.JevError):
+    fake_provider_http(monkeypatch, always_401)
+    from pp.providers import ProviderError
+    with pytest.raises(ProviderError, match="typesafe_authentication_failed"):
         jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, retries=4)
     assert attempts["n"] == 1
 

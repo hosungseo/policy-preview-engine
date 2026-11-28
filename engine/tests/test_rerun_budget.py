@@ -1,3 +1,4 @@
+from planned_helpers import fake_provider_http
 import json
 import threading
 import time
@@ -104,8 +105,9 @@ def test_shared_parallel_call_and_concurrency_limits(monkeypatch):
     assert observed["peak"] == 2
 
 
-def test_invalid_json_retry_accounted_and_terminal_limit(monkeypatch):
-    monkeypatch.setenv("PP_LLM_PROVIDER", "openai")
+def test_invalid_json_retry_accounted_and_terminal_limit(monkeypatch, paid_provider):
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture-key")
     monkeypatch.setenv("PP_LLM_INPUT_USD_PER_M", "1")
     monkeypatch.setenv("PP_LLM_OUTPUT_USD_PER_M", "2")
     monkeypatch.setattr(llm.time, "sleep", lambda _: None)
@@ -115,8 +117,9 @@ def test_invalid_json_retry_accounted_and_terminal_limit(monkeypatch):
         budget.record_usage({"prompt_tokens": 100, "completion_tokens": 30})
         return "bad JSON" if len(calls) == 1 else "{}"
     monkeypatch.setattr(llm, "_call", fake)
-    ledger = budget.Budget(budget.Limits(max_calls=2))
-    with ledger.scope():
+    ledger = paid_provider
+    ledger.limits = budget.Limits(max_calls=2,max_cost_usd=1)
+    with budget.use_prices({"llm":(1,2)}), llm.use_transport(fake,provider_name="offline"):
         assert llm.complete_json("react", "system", "prompt", model="model") == {}
         with pytest.raises(budget.BudgetExceeded):
             llm.complete_json("summary", "system", "prompt", model="model", retries=10)
@@ -157,7 +160,7 @@ def test_unpriced_and_cli_are_not_reported_free(monkeypatch):
     assert ledger.snapshot()["cost_status"] == "unknown"
 
 
-def test_jev_failed_paid_response_is_charged(monkeypatch):
+def test_jev_failed_paid_response_is_charged(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.setenv("TYPESAFE_API_KEY", "fake")
     monkeypatch.setattr(jev._limiter, "wait", lambda: None)
@@ -165,12 +168,13 @@ def test_jev_failed_paid_response_is_charged(monkeypatch):
     calls = []
     def fake(*args, **kwargs):
         calls.append(1)
-        return json.dumps({"answers": {} if len(calls) == 1 else {"q": {}}, "usage": {"input_tokens": 100}}).encode()
-    monkeypatch.setattr(jev.net, "post", fake)
-    with budget.Budget().scope() as ledger:
+        return json.dumps({"answers": {} if len(calls) == 1 else {"q": {"type":"noul","noul":.5}}, "usage": {"input_tokens": 100}}).encode()
+    fake_provider_http(monkeypatch, fake)
+    ledger=paid_provider
+    with pytest.raises(jev.JevError,match="decision_incomplete"):
         jev.evaluate("input", {"q": {"type": "noul"}}, cache=False)
-    assert ledger.snapshot()["calls"] == 2
-    assert ledger.snapshot()["cost_usd"] == pytest.approx(.0000084)
+    assert ledger.snapshot()["calls"] == 1
+    assert ledger.snapshot()["cost_usd"] == pytest.approx(.0000042)
 
 
 def test_comparison_preserves_uuid_question_and_records_drift(tmp_path, monkeypatch):
@@ -201,21 +205,22 @@ def test_comparison_preserves_uuid_question_and_records_drift(tmp_path, monkeypa
         compare_runs(parent, revised, tmp_path / "compare", question="다른 질문?", workers=1)
 
 
-def test_http_output_limit_sent_and_usage_captured(monkeypatch):
-    monkeypatch.setenv("PP_LLM_PROVIDER", "openai")
-    monkeypatch.setenv("PP_LLM_MODEL", "fake-model")
-    monkeypatch.setenv("PP_LLM_BASE_URL", "https://example.invalid/v1")
-    monkeypatch.setenv("PP_LLM_INPUT_USD_PER_M", "0")
-    monkeypatch.setenv("PP_LLM_OUTPUT_USD_PER_M", "0")
-    bodies = []
-    def fake(url, body, **kwargs):
-        bodies.append(json.loads(body))
-        return json.dumps({"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 1}}).encode()
-    monkeypatch.setattr(llm.net, "post", fake)
-    with budget.Budget(budget.Limits(max_output_tokens=23)).scope() as ledger:
-        llm.complete_json("summary", "system", "input", model=config.SYNTH_MODEL)
-    assert bodies[0]["max_tokens"] == 23
-    assert ledger.snapshot()["attempts"][0]["usage"]["completion_tokens"] == 1
+def test_http_output_limit_sent_and_usage_captured(monkeypatch, paid_provider):
+    from pp import service
+    import io
+    monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
+    monkeypatch.setenv('ANTHROPIC_API_KEY','fixture-key')
+    bodies=[]
+    def fake(request, **kwargs):
+        bodies.append(json.loads(request.data))
+        return io.BytesIO(json.dumps({'content':[{'type':'text','text':'{}'}], 'stop_reason':'end_turn',
+            'usage':{'input_tokens':10,'output_tokens':1}}).encode())
+    monkeypatch.setattr(service,'_anthropic_open',fake)
+    ledger=paid_provider
+    ledger.limits=budget.Limits(max_output_tokens=23,max_cost_usd=1)
+    llm.complete_json('summary','system','input',model=config.SYNTH_MODEL)
+    assert bodies[0]['max_tokens']==23
+    assert ledger.snapshot()['attempts'][0]['usage']['output_tokens']==1
 
 
 def test_retry_limit_applies_to_every_role(monkeypatch):
@@ -231,8 +236,9 @@ def test_retry_limit_applies_to_every_role(monkeypatch):
     assert len(calls) == ledger.snapshot()["calls"] == 2
 
 
-def test_provider_ignoring_output_limit_stops_followup_calls(monkeypatch):
-    monkeypatch.setenv("PP_LLM_PROVIDER", "openai")
+def test_provider_ignoring_output_limit_stops_followup_calls(monkeypatch, paid_provider):
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture-key")
     monkeypatch.setenv("PP_LLM_INPUT_USD_PER_M", "0")
     monkeypatch.setenv("PP_LLM_OUTPUT_USD_PER_M", "0")
     calls = []
@@ -241,7 +247,9 @@ def test_provider_ignoring_output_limit_stops_followup_calls(monkeypatch):
         budget.record_usage({"prompt_tokens": 100, "completion_tokens": 30})
         return "{}"
     monkeypatch.setattr(llm, "_call", fake)
-    with budget.Budget(budget.Limits(max_output_tokens=10)).scope() as ledger:
+    ledger=paid_provider
+    ledger.limits=budget.Limits(max_output_tokens=10,max_cost_usd=1)
+    with llm.use_transport(fake,provider_name="offline"):
         with pytest.raises(budget.BudgetExceeded):
             llm.complete_json("summary", "s", "p", model="m")
         with pytest.raises(budget.BudgetExceeded):

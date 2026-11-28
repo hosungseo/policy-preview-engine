@@ -1,3 +1,4 @@
+from planned_helpers import start_http
 """Skill output contract at every public adapter, without paid model calls."""
 import asyncio
 import json
@@ -85,7 +86,7 @@ def test_cli_output_contract(malicious_models, tmp_path, capsys):
 @pytest.mark.parametrize("malicious_models", UNSAFE, indirect=True)
 def test_http_output_contract(malicious_models):
     with TestClient(api.create_app()) as client:
-        started = client.post("/runs", json={"policy_text": POLICY, "sample": 12})
+        started = start_http(client, json={"policy_text": POLICY, "sample": 12})
         assert started.status_code == 202
         assert_notice(started.json())
         state = wait_job(lambda rid: client.get("/runs/" + rid).json(), started.json()["id"])

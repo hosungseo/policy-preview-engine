@@ -1,3 +1,4 @@
+from planned_helpers import start_http
 """P2 shared call bounds and offline public entry points."""
 import asyncio
 import json
@@ -98,7 +99,7 @@ def test_four_public_paths_reserve_once(monkeypatch, tmp_path, path):
         assert cli.main(["run", str(text), "--sample", "2"]) == 0
     elif path == "http":
         with TestClient(api.create_app()) as client:
-            reply = client.post("/runs", json={"policy_text": POLICY, "sample": 2})
+            reply = start_http(client, json={"policy_text": POLICY, "sample": 2})
             assert reply.status_code == 202
             run_id = reply.json()["id"]
             wait(lambda: client.get("/runs/" + run_id).json())
@@ -108,7 +109,7 @@ def test_four_public_paths_reserve_once(monkeypatch, tmp_path, path):
         server = create_server(jobs)
         async def run():
             args = {"policy_text": POLICY, "sample": 2}
-            if path == "mcp_planned":
+            if path in {"mcp_planned", "legacy_internal"}:
                 plan = (await server.call_tool("estimate", args)).structuredContent
                 args = {"plan_id": plan["plan_id"]}
             first = (jobs.start_planned(**args) if path == "legacy_internal" else
@@ -239,44 +240,38 @@ def test_cli_solar_consent_error_remains_actionable(monkeypatch, tmp_path, capsy
 @pytest.mark.parametrize("route", ["pipeline", "compare", "series"])
 def test_deep_entry_points_record_deltas_on_failure(persona_db, monkeypatch, tmp_path, route):
     from pp import compare, pipeline, series
-    def pay_then_fail(*args, **kwargs):
-        with budget.attempt("jev:deep", ["synthetic", "policy"]):
-            budget.record_usage({"input_tokens": 100, "output_tokens": 0})
-        raise RuntimeError("partial deep run")
-    if route == "pipeline":
-        policy = tmp_path / "policy.json"
-        policy.write_text(json.dumps({"id": "deep", "title": "가상", "text": POLICY, "kind": "가상"}))
-        job = pipeline.Run(policy, run_dir=tmp_path / "deep-run")
-        monkeypatch.setattr(job, "_run", pay_then_fail)
-        run = job.run
-    elif route == "series":
-        from test_series import _series
-        monkeypatch.setenv("PP_RUNS_DIR", str(tmp_path / "runs"))
-        job = series.SeriesRun(_series(tmp_path))
-        monkeypatch.setattr(job, "stage_tenure", pay_then_fail)
-        run = job.run
+    def fail(*args, **kwargs):
+        assert entries()[0]['status']=='reserved'
+        with budget.attempt('jev:deep',['synthetic','policy']):
+            budget.record_usage({'input_tokens':100,'output_tokens':0})
+        raise RuntimeError('partial deep run')
+    if route=='pipeline':
+        policy=tmp_path/'policy.json'
+        policy.write_text(json.dumps({'id':'deep','title':'가상','text':POLICY,'kind':'가상'}))
+        job=pipeline.Run(policy,run_dir=tmp_path/'deep-run',limits=budget.Limits(max_cost_usd=1))
+        monkeypatch.setattr(job,'_run',fail)
+        quote=job.run(estimate_only=True)
+        with pytest.raises(RuntimeError,match='partial deep'),budget.use_prices({'jev':(.042,0)}):
+            job.run(plan_id=quote['plan_id'])
+        assert entries()[0]['kind']=='deep' and entries()[0]['settled_krw']==1
     else:
-        parent = tmp_path / "parent"
-        parent.mkdir()
-        (parent / "policy.json").write_text(json.dumps({"id": "deep", "text": POLICY}))
-        (parent / "personas.json").write_text(json.dumps([{"uuid": "synthetic"}]))
-        (parent / "meta.json").write_text('{}')
-        revised = tmp_path / "revised.json"
-        revised.write_text(json.dumps({"id": "deep", "text": POLICY + "\n신청 안내"}))
-        monkeypatch.setattr(compare.react, "run_reactions", pay_then_fail)
-        run = lambda: compare.compare_runs(parent, revised, tmp_path / "comparison", question="가상 질문", repeats=2)
-    with pytest.raises(RuntimeError, match="partial deep"), budget.use_prices({"jev": (.042, 0)}):
-        run()
-    assert entries()[0]["kind"] == "deep"
-    assert entries()[0]["from_index"] == 0 and entries()[0]["to_index"] == 1
-    assert entries()[0]["settled_krw"] == 1
+        if route=='series':
+            from test_series import _series
+            job=series.SeriesRun(_series(tmp_path))
+            monkeypatch.setattr(job,'stage_tenure',lambda:pytest.fail('paid dispatch'))
+            run=job.run
+        else:
+            run=lambda:compare.compare_runs(tmp_path/'absent',tmp_path/'absent.json',tmp_path/'comparison',question='가상 질문')
+        with pytest.raises(mcp_setup.SetupError) as caught:run()
+        assert caught.value.code=='feature_disabled'
+        assert not entries()
 
 
 def test_http_cap_rejection_is_actionable(monkeypatch):
     fake_run(monkeypatch)
     monkeypatch.setenv("PP_MONTHLY_CAP_KRW", "15999")
     with TestClient(api.create_app()) as client:
-        reply = client.post("/runs", json={"policy_text": POLICY, "sample": 2})
+        reply = start_http(client, json={"policy_text": POLICY, "sample": 2})
         assert reply.status_code == 400
         assert "16,000" in reply.json()["detail"] and "다음 달 시작" in reply.json()["detail"]
     assert not entries()

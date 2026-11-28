@@ -256,7 +256,7 @@ def test_conditions_work_across_mcp_http_and_cli_and_update_input_hash(fake_mode
         est_resp = client.post("/estimate", json={"policy_text": POLICY, "sample": 12, "conditions": conds})
         assert est_resp.status_code == 200
         assert est_resp.json()["input_hash"] == est_cond["input_hash"]
-        run_resp = client.post("/runs", json={"policy_text": POLICY, "sample": 12, "conditions": conds})
+        run_resp = client.post("/runs", json={"plan_id":est_resp.json()["plan_id"]})
         assert run_resp.status_code == 202
         state = wait_job(lambda rid: client.get(f"/runs/{rid}").json(), run_resp.json()["id"])
         assert state["status"] == "completed"

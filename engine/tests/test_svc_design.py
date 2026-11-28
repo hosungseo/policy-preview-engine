@@ -54,6 +54,7 @@ def test_pilot_flags_order_shift_and_one_sidedness():
 
 @pytest.mark.needs_panel
 def test_reviewer_rewrite_becomes_a_reviewed_candidate_and_best_is_ranked_first(monkeypatch):
+    monkeypatch.setenv("PP_LLM_PROVIDER", "mock")
     def fake(task, system, prompt, **k):
         if task == "question_draft":
             return {"candidates": [{"focus": "전체", "question": "이 좋은 개정안에 찬성하십니까?", "options": ["찬성", "반대"]}]}

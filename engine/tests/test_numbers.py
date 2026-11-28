@@ -94,7 +94,7 @@ def test_default_decision_stage_is_3000_with_200_reasons_and_zero_cost_mock(monk
 
 
 def test_no_decision_key_falls_back_without_pretending_3000(fake_models, monkeypatch):
-    monkeypatch.setenv("PP_JEV_PROVIDER", "api")
+    monkeypatch.delenv("PP_JEV_PROVIDER", raising=False)
     result = service.run_policy(POLICY, sample=12, credentials=service.Credentials("fake"))
     assert result["overall"]["decision"]["fallback"]
     assert result["overall"]["n"] <= 12

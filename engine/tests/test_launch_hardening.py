@@ -8,7 +8,8 @@ from threading import Thread
 import httpx
 import pytest
 
-from pp import budget, config, jev, llm, mcp_setup, net, service
+from pp import budget, config, jev, llm, mcp_setup, net, service, providers
+from planned_helpers import fake_provider_http
 
 CANARY = 'fictional-credential-canary-987654321'
 
@@ -37,10 +38,13 @@ def test_net_transport_error_has_no_remote_traceback(monkeypatch):
 
 
 @pytest.mark.parametrize('adapter', ['openai', 'exaone', 'cli', 'parser', 'validator'])
-def test_legacy_llm_error_never_exports_provider_text(monkeypatch, adapter):
-    monkeypatch.setenv('PP_LLM_PROVIDER', adapter if adapter in {'openai', 'exaone'} else 'cli')
-    monkeypatch.setenv('PP_LLM_BASE_URL', 'https://fake.invalid/v1')
-    monkeypatch.setenv('PP_LLM_MODEL', 'fake')
+def test_legacy_llm_error_never_exports_provider_text(monkeypatch, adapter, paid_provider):
+    monkeypatch.setenv('PP_LLM_PROVIDER', adapter if adapter in {'openai', 'exaone','cli'} else 'anthropic')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'fixture-key')
+    if adapter in {'openai','exaone','cli'}:
+        monkeypatch.setenv('PP_LLM_BASE_URL', 'https://fake.invalid/v1')
+    if adapter in {'openai','exaone','cli'}:
+        monkeypatch.setenv('PP_LLM_MODEL', 'fake')
     monkeypatch.setenv('PP_EXAONE_LOCAL_ONLY', '1')
     monkeypatch.setenv('EXAONE_API_KEY', CANARY)
     monkeypatch.setattr(llm.time, 'sleep', lambda *a: None)
@@ -53,27 +57,25 @@ def test_legacy_llm_error_never_exports_provider_text(monkeypatch, adapter):
         monkeypatch.setattr(llm, '_call', lambda *a: CANARY if adapter == 'parser' else '{}')
     def validate(data):
         raise ValueError(CANARY)
-    with pytest.raises(llm.LLMError) as caught:
+    with pytest.raises((llm.LLMError,providers.ProviderError)) as caught:
         llm.complete_json('react', 'system', 'prompt', model=config.REACT_MODEL,
                           retries=0, validate=validate if adapter == 'validator' else None)
     assert CANARY not in formatted(caught.value)
 
 
-def test_jev_whitelists_success_cache_and_numeric_usage(tmp_path, monkeypatch):
+def test_jev_whitelists_success_cache_and_numeric_usage(tmp_path, monkeypatch, paid_provider):
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
     monkeypatch.setenv('PP_JEV_CACHE', '1')
     monkeypatch.setenv('TYPESAFE_API_KEY', CANARY)
-    monkeypatch.setattr(net, 'post', lambda *a, **kw: json.dumps(dict(
+    fake_provider_http(monkeypatch, lambda *a, **kw: json.dumps(dict(
         headers={'authorization': CANARY}, debug=CANARY, model='jev-latest',
-        answers={'q': dict(type='noul', noul=.5, debug=CANARY), 'secret': CANARY},
+        answers={'q': dict(type='noul', noul=.5, debug=CANARY)},
         usage={'input_tokens': 10, 'output_tokens': 2, 'debug': CANARY})))
     out = jev.evaluate('state', {'q': {'type': 'noul', 'instructions': 'x'}}, retries=0)
     assert CANARY not in json.dumps(out)
     assert out['answers'] == {'q': {'type': 'noul', 'noul': .5}}
-    with jev._cache_lock:
-        cached = jev._cache().execute('SELECT body FROM answers').fetchall()
-    assert CANARY not in str(cached)
+    assert not (tmp_path/'jev-cache.sqlite').exists()
 
 
 def test_attempt_journal_stores_only_numeric_usage(tmp_path):
@@ -242,7 +244,7 @@ def test_public_errors_and_cli_preview_do_not_echo_provider_body(monkeypatch, tm
     from pp.mcp_setup import error_payload
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
-    monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
+    monkeypatch.delenv('PP_JEV_PROVIDER', raising=False)
     monkeypatch.delenv('TYPESAFE_API_KEY', raising=False)
     error = error_payload(jev.JevError(CANARY))
     assert CANARY not in str(error)
@@ -270,13 +272,13 @@ def test_successful_anthropic_text_redacts_request_local_credentials(monkeypatch
     assert key not in text and '비밀값 숨김' in text
 
 
-def test_unknown_transport_llm_error_is_not_trusted(monkeypatch):
+def test_unknown_transport_llm_error_is_not_trusted(monkeypatch, paid_provider):
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setattr(llm.time, 'sleep', lambda *a: None)
     def fail(*a):
         raise llm.LLMError(CANARY)
     monkeypatch.setattr(llm, '_call', fail)
-    with pytest.raises(llm.LLMError) as caught:
+    with pytest.raises((llm.LLMError,providers.ProviderError)) as caught:
         llm.complete_json('react', 's', 'p', model=config.REACT_MODEL, retries=0)
     assert CANARY not in formatted(caught.value)
 

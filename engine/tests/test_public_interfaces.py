@@ -1,3 +1,4 @@
+from planned_helpers import start_http, start_jobs
 """Free end-to-end checks: real engine, real sampling, fake model responses only."""
 import asyncio
 import json
@@ -88,9 +89,10 @@ def test_http_policy_to_job_to_result(fake_models):
         body = {"policy_text": POLICY, "sample": 12}
         budget = client.post("/estimate", json=body)
         assert budget.status_code == 200
-        response = client.post("/runs", json=body, headers={"X-Anthropic-Api-Key": SECRET})
+        response = start_http(client, json=body, headers={"X-Anthropic-Api-Key": SECRET})
         assert response.status_code == 202
-        assert response.json()["estimate"] == budget.json()
+        assert response.json()["estimate"]["input_hash"] == budget.json()["input_hash"]
+        assert budget.json()["plan_id"]
         state = wait_job(lambda rid: client.get(f"/runs/{rid}").json(), response.json()["id"])
         assert state["status"] == "completed", state
         assert_result(state["result"])
@@ -101,12 +103,12 @@ def test_missing_keys_and_invalid_requests(fake_models, monkeypatch, tmp_path, c
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     with TestClient(api.create_app()) as client:
         assert client.post("/estimate", json={"policy_text": POLICY}).status_code == 200
-        missing = client.post("/runs", json={"policy_text": POLICY})
+        missing = start_http(client, json={"policy_text": POLICY})
         assert missing.status_code == 400 and "ANTHROPIC_API_KEY" in missing.text
         for body in ({"policy_text": POLICY, "api_key": SECRET},
                      {"policy_text": POLICY, "sample": True}, {"policy_text": " "},
                      {"policy_text": POLICY, "sample": 5001}, {"policy_text": "x" * 30001}):
-            response = client.post("/runs", json=body)
+            response = start_http(client, json=body)
             assert response.status_code in {400, 422}
             assert SECRET not in response.text
     draft = tmp_path / "policy.md"
@@ -123,7 +125,7 @@ def test_jobs_do_not_store_keys_or_raw_failures(fake_models, monkeypatch, capsys
     monkeypatch.setattr(service, "run_policy", fail)
     jobs = Jobs()
     try:
-        started = jobs.start(POLICY)
+        started = start_jobs(jobs, POLICY)
         state = wait_job(jobs.get, started["id"])
         assert state["status"] == "failed"
         assert SECRET not in json.dumps(jobs._runs)
@@ -133,7 +135,7 @@ def test_jobs_do_not_store_keys_or_raw_failures(fake_models, monkeypatch, capsys
         jobs.close()
 
 
-def test_large_panel_grouping_keeps_original_members_and_examples(fake_models):
+def test_large_panel_grouping_keeps_original_members_and_examples(fake_models, paid_provider):
     reactions = [{"rid": f"r{i}", "support": 0, "reason": f"이유 {i}", "concerns": ["우려"],
                   "suggestion": f"실제 제안 {i}"} for i in range(1, 5001)]
     known = {r["rid"] for r in reactions}
@@ -298,7 +300,7 @@ def test_mcp_real_stdio_estimate_start_poll(fake_process_script):
 
     async def scenario():
         params = StdioServerParameters(command=sys.executable, args=[str(fake_process_script), "mcp"], env=dict(os.environ))
-        async with stdio_client(params) as (reader, writer):
+        async with stdio_client(params, errlog=sys.__stderr__) as (reader, writer):
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 tools = await session.list_tools()

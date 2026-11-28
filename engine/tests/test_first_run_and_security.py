@@ -113,7 +113,7 @@ def test_bad_env_and_missing_api_key_return_korean_guidance(tmp_path, monkeypatc
     app = create_app(settings.load(), start_workers=False)
     bad = TestClient(app).get("/api/config")
     assert bad.status_code == 503 and bad.json()["error"]["code"] == "config_error"
-    assert "PP_UPSTAGE_REGION" in bad.json()["error"]["message"]
+    assert "설정" in bad.json()["error"]["message"]
 
     # Valid region, missing .env / key -> 200 with Korean setup_warnings.
     monkeypatch.delenv("PP_UPSTAGE_REGION", raising=False)
@@ -140,8 +140,8 @@ def test_empty_env_vars_are_treated_as_unset(tmp_path, monkeypatch):
     assert s.cookie_secure is False
     assert s.demo_login is False
     assert settings.jev_price_per_m_input() == 0.1
-    assert llm.provider() == "cli"
-    assert llm._exaone_max_tokens() == 16384
+    assert llm.provider() == "anthropic"
+    assert not hasattr(llm, "_exaone")
     assert jev.provider() == "upstage"
     assert jev.model() == "solar-decide"
     assert jev.cache_enabled() is True

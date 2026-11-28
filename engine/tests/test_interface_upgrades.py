@@ -1,3 +1,4 @@
+from planned_helpers import start_http, start_jobs
 """Public adapters preserve execution evidence while keeping prose qualitative."""
 import asyncio
 import io
@@ -26,7 +27,7 @@ def evidence(result):
 
 def test_http_and_mcp_keep_all_upgrade_evidence(fake_models):
     with TestClient(api.create_app()) as client:
-        started = client.post("/runs", json={"policy_text": POLICY, "sample": 12})
+        started = start_http(client, json={"policy_text": POLICY, "sample": 12})
         state = wait_job(lambda rid: client.get("/runs/" + rid).json(), started.json()["id"])
         assert state["status"] == "completed"
         evidence(state["result"])
@@ -73,7 +74,7 @@ def test_http_rejects_nested_key_and_remote_client(fake_models):
 def test_shared_call_cap_stops_before_later_stages_and_keeps_ledger(fake_models):
     jobs = Jobs()
     try:
-        started = jobs.start(POLICY, sample=1, limits={"max_calls": 1})
+        started = start_jobs(jobs, POLICY, sample=1, limits={"max_calls": 1})
         state = wait_job(jobs.get, started["id"])
         assert state["status"] == "failed"
         assert state["budget"]["calls"] == 1
@@ -149,13 +150,14 @@ def test_public_transport_rejects_legacy_arbitrary_compatibility_selector(fake_m
     monkeypatch.setenv("PP_LLM_PROVIDER", "openai")
     with pytest.raises(providers.ProviderError, match="unsupported_provider"):
         service.run_policy(POLICY, sample=12)
-    assert llm.provider() == "openai"
+    with pytest.raises(providers.ProviderError, match="unsupported_provider"):
+        llm.provider()
 
 
 def test_reliability_warning_survives_both_adapters(fake_models):
     text = POLICY + "\n교통비 지원의 만족도를 확인한다."
     with TestClient(api.create_app()) as client:
-        started = client.post("/runs", json={"policy_text": text, "sample": 12}).json()
+        started = start_http(client, json={"policy_text": text, "sample": 12}).json()
         state = wait_job(lambda rid: client.get("/runs/" + rid).json(), started["id"])
         result = state["result"]
         assert result["diagnostics"]["reliability_findings"][0]["code"] == "reliability_subjective_topic"

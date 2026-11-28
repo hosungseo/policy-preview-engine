@@ -1,3 +1,4 @@
+from planned_helpers import start_http, start_jobs
 """Public rules exercised through real adapters with offline model stubs."""
 import asyncio
 import json
@@ -36,9 +37,9 @@ def test_public_confirmation_before_estimate_run_and_queue(marker, fake_models):
     jobs = Jobs()
     try:
         with pytest.raises(service.RequestError):
-            jobs.start(text)
+            start_jobs(jobs, text)
         assert not jobs._runs
-        state = jobs.start(text, sample=12, i_confirm_public=True)
+        state = start_jobs(jobs, text, sample=12, i_confirm_public=True)
         done = wait_job(jobs.get, state["id"])
         assert done["status"] == "completed"
         assert done["result"]["conditions"]["public_confirmed"] is True
@@ -74,7 +75,7 @@ def test_http_notices_on_success_rejection_and_validation(fake_models):
             assert response.status_code == status
             assert response.json()["notice"] == NOTICE
             assert NOTICE in response.text.splitlines()[0]
-        response = client.post("/runs", json={"policy_text": "내부 검토\n" + POLICY,
+        response = start_http(client, json={"policy_text": "내부 검토\n" + POLICY,
                                               "sample": 12, "i_confirm_public": True})
         assert response.status_code == 202
         done = wait_job(lambda rid: client.get("/runs/" + rid).json(), response.json()["id"])

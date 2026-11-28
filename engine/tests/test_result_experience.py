@@ -1,3 +1,4 @@
+from planned_helpers import start_jobs
 """Offline first-screen, plan consistency, observed progress and loss-free export checks."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -96,9 +97,9 @@ def test_progress_measures_stage_and_handles_queued_jobs(fake_models, monkeypatc
     monkeypatch.setattr(service, 'run_policy', slow)
     jobs = Jobs()
     try:
-        first = jobs.start(POLICY, sample=12)
+        first = start_jobs(jobs, POLICY, sample=12)
         assert entered.wait(5)
-        second = jobs.start(POLICY, sample=12)
+        second = start_jobs(jobs, POLICY, sample=12)
         running = jobs.get(first['id'], view='summary')
         assert running['stage'] == 'questions'
         assert running['progress']['completed_stages'] == 2

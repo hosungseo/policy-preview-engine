@@ -1,3 +1,4 @@
+from planned_helpers import start_jobs
 """First use must finish offline, without credentials or a downloaded panel."""
 import asyncio
 import json
@@ -89,7 +90,7 @@ def test_try_example_completes_offline_even_in_real_mode(offline, monkeypatch, n
 def test_mock_start_run_without_panel_or_keys(offline):
     jobs = Jobs()
     try:
-        state = jobs.start("대중교통 이용 지원 정책안\n교통비를 지원한다.", sample=12, limits={"max_cost_usd": 0})
+        state = start_jobs(jobs, "대중교통 이용 지원 정책안\n교통비를 지원한다.", sample=12, limits={"max_cost_usd": 0})
         jobs.close()
         result = jobs.get(state["id"])
         assert result["status"] == "completed", result
@@ -110,11 +111,11 @@ def test_setup_and_missing_key_panel_are_distinct(offline, monkeypatch):
     jobs = Jobs()
     try:
         with pytest.raises(service.RequestError) as missing:
-            jobs.start("교통비 지원 정책안")
+            start_jobs(jobs, "교통비 지원 정책안")
         assert missing.value.code == "missing_model_key"
         monkeypatch.setenv("ANTHROPIC_API_KEY", "secret-unused")
         with pytest.raises(mcp_setup.SetupError) as panel:
-            jobs.start("교통비 지원 정책안")
+            start_jobs(jobs, "교통비 지원 정책안")
         assert panel.value.code == "panel_not_ready"
         assert not jobs._runs
     finally:
@@ -124,7 +125,7 @@ def test_setup_and_missing_key_panel_are_distinct(offline, monkeypatch):
 def test_budget_failure_code_and_safe_mcp_errors(offline):
     jobs = Jobs()
     try:
-        started = jobs.start("교통비 지원 정책안", sample=12, limits={"max_calls": 1})
+        started = start_jobs(jobs, "교통비 지원 정책안", sample=12, limits={"max_calls": 1})
         jobs.close()
         failed = jobs.get(started["id"])
         assert failed["status"] == "failed" and failed["error_code"] == "budget_exceeded"

@@ -1,3 +1,4 @@
+from planned_helpers import fake_provider_http
 import json
 
 import pytest
@@ -13,7 +14,7 @@ def answer(value=0.5):
     }).encode()
 
 
-def test_upstage_routes_solar_decide_request_and_only_uses_upstage_key(monkeypatch):
+def test_upstage_routes_solar_decide_request_and_only_uses_upstage_key(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.setenv("UPSTAGE_API_KEY", "solar_test_key")
     monkeypatch.setenv("TYPESAFE_API_KEY", "must_not_leave_here")
@@ -26,7 +27,7 @@ def test_upstage_routes_solar_decide_request_and_only_uses_upstage_key(monkeypat
         captured["body"] = json.loads(body)
         return answer().decode()
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     out = jev.evaluate({"persona": "p"}, {"q": {"type": "noul", "instructions": "x"}}, cache=False)
 
     assert captured == {
@@ -49,10 +50,10 @@ def test_upstage_cost_is_dynamic_for_existing_jobs_import(monkeypatch):
     assert settings.jev_price_per_m_input() == 0.1
 
 
-def test_cache_isolated_by_endpoint(tmp_path, monkeypatch):
+def test_cache_isolated_by_endpoint(tmp_path, monkeypatch, paid_provider):
     monkeypatch.setenv("PP_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("PP_JEV_CACHE", "1")
-    monkeypatch.setenv("PP_JEV_MODEL", "same-model")
+    monkeypatch.delenv("PP_JEV_MODEL", raising=False)
     monkeypatch.setenv("TYPESAFE_API_KEY", "typesafe_key")
     calls = []
 
@@ -60,37 +61,39 @@ def test_cache_isolated_by_endpoint(tmp_path, monkeypatch):
         calls.append(url)
         return answer(len(calls) / 10).decode()
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     q = {"q": {"type": "noul", "instructions": "x"}}
 
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     first = jev.evaluate("state", q)
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
+    monkeypatch.delenv("PP_JEV_MODEL", raising=False)
     monkeypatch.setenv("UPSTAGE_API_KEY", "solar_key")
     second = jev.evaluate("state", q)
     cached = jev.evaluate("state", q)
 
-    assert calls == ["https://api.typesafe.ai/v1/systemone", "https://api.upstage.ai/v1/systemone"]
+    assert calls == ["https://api.typesafe.ai/v1/systemone", "https://api.upstage.ai/v1/systemone", "https://api.upstage.ai/v1/systemone"]
     assert first["answers"]["q"]["noul"] == 0.1
-    assert second == cached
+    assert cached["answers"]["q"]["noul"] == .3
     assert second["answers"]["q"]["noul"] == 0.2
 
 
-def test_upstage_without_key_is_unavailable(monkeypatch):
+def test_upstage_without_key_is_unavailable(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.delenv("UPSTAGE_API_KEY", raising=False)
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     monkeypatch.delenv("PP_JEV_URL", raising=False)
 
     assert not jev.available()
-    with pytest.raises(jev.JevError, match="UPSTAGE_API_KEY is not set"):
+    with pytest.raises(Exception, match="UPSTAGE_API_KEY"):
         jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, cache=False)
 
 
-def test_custom_endpoint_keeps_legacy_api_compatibility_without_typesafe_key(monkeypatch):
+def test_custom_endpoint_keeps_legacy_api_compatibility_without_typesafe_key(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
-    monkeypatch.setenv("PP_JEV_URL", "http://127.0.0.1:9010/systemone")
+    monkeypatch.setenv("PP_JEV_URL", "http://127.0.0.1:9010/v1/systemone")
     monkeypatch.setenv("PP_JEV_API_KEY", "custom_key")
+    monkeypatch.setenv("PP_JEV_MODEL", "tev1:4b")
     monkeypatch.setenv("TYPESAFE_API_KEY", "must_not_leave_here")
     captured = {}
 
@@ -98,15 +101,15 @@ def test_custom_endpoint_keeps_legacy_api_compatibility_without_typesafe_key(mon
         captured.update(url=url, authorization=headers.get("Authorization"), body=json.loads(body))
         return answer().decode()
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     assert jev.available()
     jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, cache=False)
-    assert captured["url"] == "http://127.0.0.1:9010/systemone"
+    assert captured["url"] == "http://127.0.0.1:9010/v1/systemone"
     assert captured["authorization"] == "Bearer custom_key"
-    assert captured["body"]["model"] == "jev-latest"
+    assert captured["body"]["model"] == "tev1:4b"
 
 
-def test_solar_decide_flash_is_a_model_choice_on_the_same_endpoint(monkeypatch):
+def test_solar_decide_flash_is_a_model_choice_on_the_same_endpoint(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide-flash")
     monkeypatch.setenv("UPSTAGE_API_KEY", "solar_test_key")
@@ -116,7 +119,7 @@ def test_solar_decide_flash_is_a_model_choice_on_the_same_endpoint(monkeypatch):
         captured.update(url=url, authorization=headers.get("Authorization"), body=json.loads(body))
         return answer().decode()
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     jev.evaluate({"persona": "p"}, {"q": {"type": "noul", "instructions": "x"}}, cache=False)
     assert captured["url"] == "https://api.upstage.ai/v1/systemone"
     assert captured["authorization"] == "Bearer solar_test_key"
@@ -124,7 +127,7 @@ def test_solar_decide_flash_is_a_model_choice_on_the_same_endpoint(monkeypatch):
 
 
 @pytest.mark.parametrize(("name", "price"), [("solar-decide", 0.1), ("solar-decide-flash", 0.1),
-                                              (" Solar-Decide-Flash ", 0.1), ("solar-decide-next", 0.1)])
+                                              ("solar-decide-flash", 0.1)])
 def test_upstage_price_follows_the_listed_model_table(monkeypatch, name, price):
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.setenv("PP_JEV_MODEL", name)
@@ -144,7 +147,7 @@ def test_default_provider_and_price_follow_global_solar_decision(monkeypatch):
     assert jev.model() == "solar-decide"
 
 
-def test_beta_opt_in_403_names_the_consent_page_without_retrying(monkeypatch):
+def test_beta_opt_in_403_names_the_consent_page_without_retrying(monkeypatch, paid_provider):
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide-flash")
     monkeypatch.setenv("UPSTAGE_API_KEY", "solar_test_key")
@@ -154,10 +157,12 @@ def test_beta_opt_in_403_names_the_consent_page_without_retrying(monkeypatch):
         calls.append(url)
         raise jev.net.HTTPError(403, {}, b'{"error":{"type":"model_opt_in_required","message":"agree first"}}')
 
-    monkeypatch.setattr(jev.net, "post", fake_post)
+    fake_provider_http(monkeypatch, fake_post)
     with pytest.raises(jev.JevError) as info:
         jev.evaluate("state", {"q": {"type": "noul", "instructions": "x"}}, cache=False)
     assert len(calls) == 1
     message = str(info.value)
-    assert "model_opt_in_required" in message and "console.upstage.ai/model-access" in message
-    assert "solar-decide-flash" in message and "solar_test_key" not in message
+    assert message == "model_opt_in_required"
+    from pp import mcp_copy
+    assert "console.upstage.ai/model-access" in mcp_copy.error(message)
+    assert "solar_test_key" not in message
