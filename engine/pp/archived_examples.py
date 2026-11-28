@@ -10,7 +10,7 @@ from . import attribution, public_rules, visit_shared
 
 EXAMPLES = ("subway-free-ride", "judge-attendance", "life-safety-decree", "rural-basic-income")
 LABEL = "공개 예시 · 보관 결과"
-NOTICE = "공개 예시의 보관 결과입니다. 지금 새로 분석한 결과가 아니며, 열람 비용은 0원입니다."
+NOTICE = "Jev로 2026-09-23 미리 실행한 공개 예시의 보관 결과입니다. 지금 새로 분석한 결과가 아니며, 열람 비용은 0원입니다."
 REVIEW_EXAMPLES = ({
     "id": "fictional-notice-review", "hand_authored": True, "approval_status": "pending_owner",
     "text_status": "fictional", "cost_usd": 0, "external_calls": 0,

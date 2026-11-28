@@ -78,6 +78,8 @@ class ModelSpec:
     probe_status: str = '실측 전(검증 안 됨)'
 
     def require_contract(self):
+        if self.readiness == 'unavailable':
+            raise ProviderError('provider_region_unavailable')
         if self.readiness == 'contract_pending':
             raise ProviderError('provider_contract_pending')
 
@@ -90,6 +92,7 @@ class ResolvedConfig:
     optional_clarity: bool
     google_billing: str
     upstage_region: str
+    decision_explicit: bool = False
 
     @property
     def fingerprint(self):
@@ -187,16 +190,18 @@ def _model(provider, role, model='', region='global', local_url=''):
     labels = {'anthropic': '해외 서버 전송(Anthropic, 미국)', 'openai': '해외 서버 전송(OpenAI)',
               'google': '해외 서버 전송(Google)', 'typesafe': 'TypeSafe(서버 위치 확인 필요)',
               'local': '로컬 주소(기관 내부 처리 여부는 설치 담당자 확인)',
-              'upstage': 'Upstage 한국 리전 주소(실측 전, 검증 안 됨)' if region == 'kr' else 'Upstage 글로벌 주소(서버 위치 확인 필요)'}
+              'upstage': 'Upstage KR: Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)' if region == 'kr' else '해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)'}
     pending = role == 'decision' and provider in {'openai', 'google'}
+    unavailable=provider=='upstage' and region=='kr'
+    probed=provider=='upstage' and region=='global' and model=='solar-decide'
     legacy = provider in {'anthropic', 'typesafe', 'local'}
     return ModelSpec(provider, role, model, origin, paths[provider], spec.auth_env, PRICES[price_key],
                      TokenBoundSpec(BOUND_REVISION, '1' if legacy else '1.5', 'grandfathered assumption' if legacy else 'assumption, probe pending'),
-                     'contract_pending' if pending else 'verified' if provider == 'anthropic' else 'probe_pending',
+                     'unavailable' if unavailable else 'contract_pending' if pending else 'verified' if provider == 'anthropic' or probed else 'probe_pending',
                      labels[provider], region if provider == 'upstage' else '',
                      'native_distribution' if role == 'decision' else '',
                      contract_version=REVISION+':'+verify_contracts(),
-                     probe_status='실측 전(구조화 출력 변경)' if provider == 'anthropic' else '실측 전(검증 안 됨)')
+                     probe_status='Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)' if unavailable else 'probe-verified (2026-11-28)' if probed else '검증 미완료(2026-11-28: 이유 통과, 검토 HTTP 400)' if provider == 'anthropic' and model=='claude-haiku-5-5' else '실측 전(검증 안 됨)')
 
 
 def resolve_config(env=None):
@@ -237,7 +242,7 @@ def resolve_config(env=None):
         old_decision = 'local' if get('PP_JEV_URL') else 'typesafe'
     if not old_decision and get('PP_JEV_URL'):
         old_decision = 'local'
-    decision = get('PP_DECISION_PROVIDER') or old_decision or 'typesafe'
+    decision = get('PP_DECISION_PROVIDER') or old_decision or 'upstage'
     if old_decision and get('PP_DECISION_PROVIDER') and old_decision != decision:
         raise ProviderError('provider_config_conflict')
     old_decision_model, new_decision_model = get('PP_JEV_MODEL'), get('PP_DECISION_MODEL')
@@ -245,7 +250,8 @@ def resolve_config(env=None):
         raise ProviderError('provider_config_conflict')
     return ResolvedConfig(_model(sentence, 'sentence', new_model or old_model, region),
                           _model(decision, 'decision', new_decision_model or old_decision_model, region, get('PP_JEV_URL')),
-                          'real', bool(get('TYPESAFE_API_KEY')), get('PP_GOOGLE_BILLING_TIER', 'unverified'), region)
+                          'real', bool(get('TYPESAFE_API_KEY')), get('PP_GOOGLE_BILLING_TIER', 'unverified'), region,
+                          bool(get('PP_DECISION_PROVIDER') or old_decision or new_decision_model or old_decision_model))
 
 
 @contextmanager
@@ -301,6 +307,8 @@ def role_status(spec,credentials=None):
              bool(os.environ.get(spec.key_env,'').strip()) if spec.key_env else False)
     no_key=spec.provider in {'mock','none','local'}
     issues=[]
+    if spec.readiness=='unavailable':
+        issues.append('provider_region_unavailable')
     if spec.readiness=='contract_pending':
         issues.append('provider_contract_pending')
     if not no_key and not present:

@@ -1,6 +1,6 @@
 """Typed decision-model client for TypeSafe Jev and Upstage Solar Decide.
 
-The provider is selected with ``PP_JEV_PROVIDER``: ``api`` (TypeSafe, the legacy default),
+The provider is selected with ``PP_JEV_PROVIDER``: ``api`` (TypeSafe, explicitly selectable),
 ``upstage`` (Solar Decide; ``PP_JEV_MODEL=solar-decide-flash`` picks the low-latency variant), or ``mock``.
 ``PP_JEV_URL`` remains a custom endpoint option for legacy ``api`` deployments; TypeSafe credentials are never sent to that endpoint.  The Upstage endpoint is
 ``UPSTAGE_BASE_URL`` when set, else the base of ``PP_UPSTAGE_REGION`` (``global`` or ``kr``), else global.
@@ -169,7 +169,7 @@ def provider() -> str:
     explicit = _env("PP_JEV_PROVIDER")
     if explicit:
         return explicit.lower()
-    return "mock" if _env("PP_LLM_PROVIDER").lower() == "mock" else "api"
+    return "mock" if _env("PP_LLM_PROVIDER").lower() == "mock" else "api" if _env("PP_JEV_URL") else "upstage"
 
 
 def model() -> str:
@@ -420,6 +420,8 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
                         raise JevError('decision_incomplete') from None
                     raise JevError(code if code in {'model_opt_in_required'} or code.startswith('provider_http_') else 'decision_incomplete') from None
                 time.sleep(min(2*(attempt+1),30))
+    if provider()=="upstage" and urllib.parse.urlsplit(api_url()).hostname=="kr.api.upstage.ai":
+        raise JevError("provider_region_unavailable")
     is_custom = custom_endpoint()
     key = _env("PP_JEV_API_KEY") or None if is_custom else api_key()
     if not key and not is_custom:

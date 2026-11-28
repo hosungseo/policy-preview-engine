@@ -116,16 +116,16 @@ def test_each_sentence_core_loop_and_law_replay(fake_vendors,monkeypatch,tmp_pat
         jobs.close()
 
 
-def test_kr_snapshot_and_clarity_destinations_stay_separate(fake_vendors,monkeypatch):
+def test_global_snapshot_and_clarity_destinations_stay_separate(fake_vendors,monkeypatch):
     monkeypatch.setenv('PP_SENTENCE_PROVIDER','upstage')
     monkeypatch.setenv('PP_SENTENCE_MODEL','solar-mini-4-260922')
     monkeypatch.setenv('PP_DECISION_PROVIDER','upstage')
-    monkeypatch.setenv('PP_UPSTAGE_REGION','kr')
+    monkeypatch.setenv('PP_UPSTAGE_REGION','global')
     monkeypatch.setenv('TYPESAFE_API_KEY','fixture-typesafe')
     result=service.run_policy('교통비를 지원하는 가상 공개 정책안입니다.',sample=3,decision_sample=5)
     assert result['clarity']['available']
     assert any(r.spec.provider=='typesafe' for r in fake_vendors)
-    assert all(r.spec.origin=='https://kr.api.upstage.ai' for r in fake_vendors if r.spec.provider=='upstage')
+    assert all(r.spec.origin=='https://api.upstage.ai' for r in fake_vendors if r.spec.provider=='upstage')
     assert all(r.spec.model=='solar-mini-4-260922' for r in fake_vendors if r.spec.role=='sentence')
     assert any(row['provider']=='TypeSafe' and row['stage']=='clarity' for row in result['estimate']['recipients'])
 

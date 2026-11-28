@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("policy", type=Path)
     run.add_argument("--n-rep", type=int, default=300)
     run.add_argument("--n-aff", type=int, default=100)
-    run.add_argument("--n-jev", type=int, default=5000, help="Jev quantitative panel size")
+    run.add_argument("--n-jev", type=int, default=5000, help="decision-model quantitative panel size")
     run.add_argument("--n-alt", type=int, default=1500, help="people in the paired amendment test")
     run.add_argument("--workers", type=int, default=8)
     run.add_argument("--seed", type=int, default=42)

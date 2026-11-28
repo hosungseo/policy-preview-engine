@@ -12,6 +12,7 @@ PERSON = {"uuid": "u1", "name": "김영숙", "sex": "여자", "age": 72, "distri
 
 
 def test_key_from_repo_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     monkeypatch.setattr(jev.config, "REPO_ROOT", tmp_path)
     assert jev.api_key() is None

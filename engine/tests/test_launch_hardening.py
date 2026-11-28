@@ -163,13 +163,18 @@ def test_anthropic_urllib_does_not_follow_redirect(monkeypatch, status):
 
 
 @pytest.mark.parametrize('provider,region,label', [('api', '', '서버 위치 확인 필요'),
-    ('upstage', 'global', '서버 위치 확인 필요'), ('upstage', 'kr', '한국 리전 주소(실측 전')])
+    ('upstage', 'global', '해외 전송'), ('upstage', 'kr', '한국 리전 주소(실측 전')])
 def test_paid_quote_lists_actual_recipients(monkeypatch, provider, region, label):
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_JEV_PROVIDER', provider)
     monkeypatch.setenv('PP_UPSTAGE_REGION', region)
     monkeypatch.setenv('UPSTAGE_API_KEY', 'fake-upstage')
     monkeypatch.setenv('TYPESAFE_API_KEY', 'fake-typesafe')
+    if provider=='upstage' and region=='kr':
+        from pp import providers
+        with pytest.raises(providers.ProviderError,match='provider_region_unavailable'):
+            service.estimate('가상 접수 안내입니다.', credentials=service.Credentials(typesafe='fake-typesafe',upstage='fake-upstage'))
+        return
     quote = service.estimate('가상 접수 안내입니다.', credentials=service.Credentials(typesafe='fake-typesafe',upstage='fake-upstage'))
     recipients = quote['recipients']
     assert any(r['provider'] == 'Anthropic' and r['label'] == '해외 서버 전송(Anthropic, 미국)' for r in recipients)

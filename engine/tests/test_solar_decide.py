@@ -134,11 +134,12 @@ def test_upstage_price_follows_the_listed_model_table(monkeypatch, name, price):
     assert jobs.jev_price_per_m_input() == price
 
 
-def test_default_provider_and_price_are_unchanged(monkeypatch):
+def test_default_provider_and_price_follow_global_solar_decision(monkeypatch):
     for key in ("PP_JEV_PROVIDER", "PP_JEV_MODEL", "PP_LLM_PROVIDER"):
         monkeypatch.delenv(key, raising=False)
-    assert jev.provider() == "api" and jev.model() == "jev-latest"
-    assert jev.price_per_m_input() == jev.PRICE_PER_M_INPUT == 0.042
+    assert jev.provider() == "upstage" and jev.model() == "solar-decide"
+    assert jev.price_per_m_input() == 0.1
+    assert jev.PRICE_PER_M_INPUT == 0.042  # explicit TypeSafe fallback price stays pinned
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     assert jev.model() == "solar-decide"
 

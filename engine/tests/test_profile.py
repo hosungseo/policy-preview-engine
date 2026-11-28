@@ -25,7 +25,7 @@ def test_setup_is_inferred_from_where_models_run(monkeypatch, kind):
     for key, value in SETUPS[kind].items():
         monkeypatch.setenv(key, value)
     current = profile.current()
-    assert current["kind"] == kind
+    assert current["kind"] == ("unavailable" if kind=="korean" else kind)
     assert [c["kind"] for c in current["choices"]] == ["global", "korean", "local"]
     if kind == "local":
         assert (current["sentence"]["name"], current["decision"]["name"]) == ("gemma", "tev1:4b")
@@ -53,8 +53,8 @@ def test_korean_profile_never_claims_korean_without_confirmed_kr_region(monkeypa
     monkeypatch.setenv("PP_UPSTAGE_REGION", "global")
     monkeypatch.setenv("UPSTAGE_BASE_URL", "https://kr.api.upstage.ai/v1")
     got_override_kr = profile.current()
-    assert got_override_kr["decision"]["where"] == "korean"
-    assert got_override_kr["kind"] == "mixed"
+    assert got_override_kr["decision"]["where"] == "unavailable"
+    assert got_override_kr["kind"] == "unavailable"
     assert got_override_kr["sentence"]["where"] == "unknown"
 
 
@@ -67,12 +67,12 @@ def test_openai_upstage_global_url_is_not_labelled_korean(monkeypatch):
     monkeypatch.setenv("PP_UPSTAGE_REGION", "kr")
     got = profile.current()
     assert got["sentence"]["where"] == "global"
-    assert got["kind"] == "mixed"
+    assert got["kind"] == "unavailable"
 
     monkeypatch.setenv("PP_LLM_BASE_URL", "https://kr.api.upstage.ai/v1")
     got_kr = profile.current()
-    assert got_kr["sentence"]["where"] == "korean"
-    assert got_kr["kind"] == "korean"
+    assert got_kr["sentence"]["where"] == "global"
+    assert got_kr["kind"] == "unavailable"
 
 
 def test_profiles_forbid_pre_announcement_private_drafts():
@@ -99,12 +99,12 @@ def test_flash_is_labelled_and_never_borrows_solar_decide_accuracy(monkeypatch):
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide-flash")
     monkeypatch.setenv("PP_UPSTAGE_REGION", "kr")
     current = profile.current()
-    assert current["decision"]["name"] == "Upstage Solar Decide Flash (solar-decide-flash · 한국 리전)"
-    assert current["kind"] == "mixed"
+    assert "사용 불가" in current["decision"]["name"]
+    assert current["kind"] == "unavailable"
     assert profile.holdout() is None
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide")
-    assert profile.current()["decision"]["name"].startswith("Upstage Solar Decide (")
-    assert profile.holdout()["mae_pp"] == 10.7
+    assert "사용 불가" in profile.current()["decision"]["name"]
+    assert profile.holdout() is None
 
 
 def test_public_korean_profile_uses_allowlisted_upstage_and_stays_probe_pending(monkeypatch):
@@ -115,6 +115,6 @@ def test_public_korean_profile_uses_allowlisted_upstage_and_stays_probe_pending(
     got=profile.current()
     assert got['sentence']['model']=='solar-mini-4'
     assert got['decision']['model']=='solar-decide'
-    assert got['probe_status']=='probe pending'
-    assert '실측 전' in got['label']
+    assert got['probe_status']=='unavailable'
+    assert '사용 불가' in got['label']
     assert 'EXAONE' not in str(got)

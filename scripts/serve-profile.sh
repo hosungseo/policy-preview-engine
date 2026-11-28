@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start the review server with one of three model setups. The screen shows which one is running.
-#   scripts/serve-profile.sh global   # Claude (sentences) + TypeSafe Jev (decisions)
-#   scripts/serve-profile.sh korean   # Upstage Solar Mini 4 + Solar Decide, KR (probe pending)
+#   scripts/serve-profile.sh global   # Claude sentences + Upstage Solar Decide global decisions
+#   scripts/serve-profile.sh korean   # unavailable with current key (2026-11-28)
 #   scripts/serve-profile.sh local    # Anthropic sentences + loopback tev1:4b decisions (mixed transmission)
 #   scripts/serve-profile.sh mock     # no keys, no model calls
 # Keys come from the git-ignored .env (copy .env.example; never commit it).
@@ -49,13 +49,11 @@ elif [[ "$KIND" == "global" || "$KIND" == "korean" ]]; then
 fi
 case "$KIND" in
   global)
-    export PP_LLM_PROVIDER=anthropic PP_SENTENCE_PROVIDER=anthropic PP_DECISION_PROVIDER=typesafe
-    unset PP_JEV_PROVIDER PP_JEV_URL PP_JEV_MODEL PP_SENTENCE_MODEL PP_DECISION_MODEL PP_LLM_BASE_URL PP_LLM_API_KEY ;;
+    export PP_LLM_PROVIDER=anthropic PP_SENTENCE_PROVIDER=anthropic PP_DECISION_PROVIDER=upstage PP_UPSTAGE_REGION=global
+    unset PP_JEV_PROVIDER PP_JEV_URL PP_JEV_MODEL PP_SENTENCE_MODEL PP_DECISION_MODEL UPSTAGE_BASE_URL PP_LLM_BASE_URL PP_LLM_API_KEY ;;
   korean)
-    export PP_LLM_PROVIDER=anthropic PP_SENTENCE_PROVIDER=upstage PP_SENTENCE_MODEL=solar-mini-4
-    export PP_DECISION_PROVIDER=upstage PP_DECISION_MODEL="${PP_KOREAN_DECISION_MODEL:-solar-decide}" PP_UPSTAGE_REGION=kr
-    unset PP_JEV_PROVIDER PP_JEV_URL PP_JEV_MODEL UPSTAGE_BASE_URL PP_LLM_BASE_URL PP_LLM_API_KEY
-    echo "한국 리전 선택은 실측 전(probe pending)입니다. M7 확인 전 국내 처리 사용 가능을 보증하지 않습니다." >&2 ;;
+    echo "사용 불가: Upstage KR은 현재 키로 chat·decision 경로를 제공하지 않습니다(2026-11-28). 처리 지역 선택은 설치 담당자와 확인하세요." >&2
+    exit 2 ;;
   local)
     export PP_LLM_PROVIDER=anthropic PP_SENTENCE_PROVIDER=anthropic PP_DECISION_PROVIDER=local PP_DECISION_MODEL=tev1:4b
     export PP_JEV_URL="${PP_LOCAL_DECISION_URL:-http://127.0.0.1:11434/v1/systemone}"

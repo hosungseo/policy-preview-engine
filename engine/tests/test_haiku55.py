@@ -98,3 +98,14 @@ def test_pinned_cost_evidence_matches_live_quote_and_fingerprint(monkeypatch):
     assert prompts.review_fingerprint()==evidence['review_fingerprint']
     assert review_experience.estimate('가'*2000, public_check=PUBLIC)[0]['estimated_cost_usd']==evidence['review']
     assert law_check.estimate('가'*2000, public_check=PUBLIC)[0]['estimated_cost_usd']==evidence['law']
+
+
+def test_default_solar_ask_cost_evidence_matches_quote(monkeypatch):
+    monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
+    monkeypatch.delenv('PP_JEV_PROVIDER',raising=False)
+    monkeypatch.setenv('UPSTAGE_API_KEY','offline-presence-only')
+    evidence=json.loads((Path(__file__).parent/'fixtures/haiku55-cost.json').read_text())
+    for n,key in ((3000,'ask'),(5000,'ask_5000')):
+        quote=service.estimate('가'*2000,200,decision_sample=n,credentials=service.Credentials(anthropic='fixture',upstage='fixture'))
+        assert quote['estimated_cost_usd']==evidence[key]
+        assert quote['stages']['distribution']['model']=='solar-decide'

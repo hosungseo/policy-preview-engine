@@ -71,7 +71,7 @@ def test_typesafe_ignores_the_upstage_settings(monkeypatch):
     assert jev.api_url() == jev.TYPESAFE_API
 
 
-def test_request_goes_to_the_kr_endpoint_with_the_upstage_key(upstage):
+def test_unapproved_kr_request_is_rejected_without_sending_key(upstage):
     upstage.setenv("PP_UPSTAGE_REGION", "kr")
     seen = {}
 
@@ -80,8 +80,9 @@ def test_request_goes_to_the_kr_endpoint_with_the_upstage_key(upstage):
         return json.dumps({"answers": {"q": {"type": "noul", "noul": 0.5}}, "usage": {"input_tokens": 3}})
 
     upstage.setattr(jev.net, "post", fake_post)
-    jev.evaluate({"persona": "p"}, {"q": {"type": "noul", "instructions": "x"}}, cache=False)
-    assert seen == {"url": "https://kr.api.upstage.ai/v1/systemone", "auth": "Bearer solar_test_key"}
+    with pytest.raises(jev.JevError,match="provider_region_unavailable"):
+        jev.evaluate({"persona": "p"}, {"q": {"type": "noul", "instructions": "x"}}, cache=False)
+    assert seen == {}
 
 
 def test_bad_region_fails_before_any_request(upstage):

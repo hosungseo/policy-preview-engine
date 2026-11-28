@@ -23,8 +23,15 @@
     "high": 0.0727
   },
   "ask": {
-    "low": 0.0783,
-    "mid": 0.1566,
-    "high": 0.3132
+    "low": 1.9233,
+    "mid": 3.8466,
+    "high": 7.6932
+  },
+  "ask_default_decision": "solar-decide",
+  "ask_default_decision_origin": "https://api.upstage.ai",
+  "ask_5000": {
+    "low": 3.1533,
+    "mid": 6.3066,
+    "high": 12.6132
   }
 }

@@ -76,6 +76,8 @@ def enabled(credentials=None):
             return True
         if selected.provider=='typesafe':
             return bool(credentials.typesafe)
+        if not providers.resolve_config().decision_explicit and not credentials.key_for(selected.provider):
+            return False
         credentials.require('decision')
         return True
     return jev.available()

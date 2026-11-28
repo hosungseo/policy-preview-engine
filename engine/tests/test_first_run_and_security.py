@@ -133,16 +133,16 @@ def test_empty_env_vars_are_treated_as_unset(tmp_path, monkeypatch):
     monkeypatch.setenv("PP_SERVICE_DATA", str(tmp_path / "svc"))
 
     s = settings.load()
-    assert s.jev_provider == "api"
+    assert s.jev_provider == "upstage"
     assert s.n == 3000
     assert s.daily_budget_usd == 10.0
     assert s.cookie_secure is False
     assert s.demo_login is False
-    assert settings.jev_price_per_m_input() == 0.042
+    assert settings.jev_price_per_m_input() == 0.1
     assert llm.provider() == "cli"
     assert llm._exaone_max_tokens() == 16384
-    assert jev.provider() == "api"
-    assert jev.model() == "jev-latest"
+    assert jev.provider() == "upstage"
+    assert jev.model() == "solar-decide"
     assert jev.cache_enabled() is True
     assert jev._rps_from_env() == 18.0
     from pp import data_paths

@@ -19,7 +19,7 @@ def isolate(monkeypatch):
 def test_defaults_and_prices():
     config = providers.resolve_config({})
     assert config.sentence.model == 'claude-haiku-5-5'
-    assert config.decision.model == 'jev-latest'
+    assert config.decision.model == 'solar-decide'
     assert config.sentence.price.rates(100000) == (Decimal('.1'), Decimal('.5'))
     assert config.sentence.price.rates(100001) == (Decimal('.5'), Decimal('2.5'))
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -71,7 +71,8 @@ def test_legacy_aliases_and_region():
     config = providers.resolve_config({'PP_JEV_PROVIDER': 'upstage', 'UPSTAGE_BASE_URL': 'https://kr.api.upstage.ai/v1'})
     assert config.decision.provider == 'upstage'
     assert config.decision.origin == 'https://kr.api.upstage.ai'
-    assert '실측 전' in config.decision.label
+    assert config.decision.readiness=='unavailable'
+    assert '승인 필요' in config.decision.label
     assert '국내(' not in config.decision.label
 
 

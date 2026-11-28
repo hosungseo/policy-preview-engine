@@ -87,7 +87,7 @@ def preflight(credentials, kind="ask") -> None:
         credentials.require(resolved=selected)
         if kind == 'ask':
             selected.decision.require_contract()
-            if selected.decision.provider not in {'typesafe','local','none','mock'} or os.environ.get('PP_DECISION_PROVIDER') == 'typesafe':
+            if (selected.decision.provider not in {'typesafe','local','none','mock'} and (selected.decision_explicit or credentials.key_for(selected.decision.provider))) or os.environ.get('PP_DECISION_PROVIDER') == 'typesafe':
                 credentials.require('decision', selected)
         if kind == "ask" and not panel_ready():
             from .service import RequestError
@@ -179,7 +179,7 @@ def check_setup() -> dict:
         roles={name:providers.role_status(getattr(selected,name),credentials) for name in ('sentence','decision')}
         key = roles['sentence']['configuration_ready']
         decision_ready=(roles['decision']['configuration_ready'] or
-                        (selected.decision.provider=='typesafe' and not os.environ.get('PP_DECISION_PROVIDER')))
+                        (not selected.decision_explicit and selected.decision.readiness!='unavailable'))
     except providers.ProviderError as exc:
         roles={name:dict(provider='unavailable',configuration_ready=False,issues=[str(exc)]) for name in ('sentence','decision')}
         key=decision_ready=False

@@ -11,7 +11,7 @@ SPEC.loader.exec_module(probes)
 
 def test_m7_estimates_no_key_no_network(monkeypatch):
     monkeypatch.setattr(socket.socket,'connect',lambda *a:pytest.fail('no network'))
-    for vendor,count in [('anthropic',3),('upstage',8)]:
+    for vendor,count in [('anthropic',3)]:
         quote=probes.estimate(vendor)
         assert quote['calls']==count
         assert 0<quote['upper_usd']<=.05
@@ -75,8 +75,8 @@ def test_decide_beta_denial_stops_before_flash(monkeypatch,tmp_path):
     from pp import provider_http,mcp_setup
     monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
     monkeypatch.setenv('UPSTAGE_API_KEY','fixture-secret')
-    selected,items=probes.requests('upstage')
-    monkeypatch.setattr(probes,'requests',lambda vendor:(selected,items[4:]))
+    selected,items=_global_decisions()
+    monkeypatch.setattr(probes,'requests',lambda vendor:(selected,items))
     calls=[]
     def denied(request,*args,**kwargs):
         calls.append(request.spec.model)
@@ -96,8 +96,8 @@ def test_transport_beta_denial_keeps_actionable_message(monkeypatch,tmp_path):
     from pp import provider_http,llm
     monkeypatch.setenv('PP_LLM_PROVIDER','anthropic')
     monkeypatch.setenv('UPSTAGE_API_KEY','fixture-secret')
-    selected,items=probes.requests('upstage')
-    monkeypatch.setattr(probes,'requests',lambda vendor:(selected,items[4:]))
+    selected,items=_global_decisions()
+    monkeypatch.setattr(probes,'requests',lambda vendor:(selected,items))
     monkeypatch.setattr(provider_http,'send',lambda *args,**kwargs:(_ for _ in ()).throw(llm.LLMError('model_opt_in_required')))
     output=tmp_path/'beta.json'
     assert probes.run('upstage',output) is False
@@ -117,3 +117,20 @@ def test_probe_keeps_only_fixed_local_failure_diagnostics(monkeypatch,tmp_path):
     assert probes.run('anthropic',output) is False
     row=json.loads(output.read_text())['attempts'][0]
     assert row['error_code']=='provider_http_400'
+
+
+def _global_decisions():
+    from pp import providers
+    from pp.provider_adapters import native_decision
+    selected=providers.resolve_config({'PP_SENTENCE_PROVIDER':'upstage','PP_DECISION_PROVIDER':'upstage'})
+    requests=[]
+    for model in ('solar-decide','solar-decide-flash'):
+        spec=providers.resolve_config({'PP_DECISION_PROVIDER':'upstage','PP_DECISION_MODEL':model}).decision
+        requests.append((native_decision.prepare(spec,{},probes.QUESTIONS),'',''))
+    return selected,requests
+
+
+def test_obsolete_kr_probe_bundle_refuses_before_dispatch():
+    from pp import providers
+    with pytest.raises(providers.ProviderError,match='provider_region_unavailable'):
+        probes.estimate('upstage')

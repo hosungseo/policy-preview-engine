@@ -94,7 +94,10 @@ def test_cache_identity_separates_origin_and_option_order():
     global_spec=providers.resolve_config({'PP_DECISION_PROVIDER':'upstage'}).decision
     kr_spec=providers.resolve_config({'PP_DECISION_PROVIDER':'upstage','PP_UPSTAGE_REGION':'kr'}).decision
     original=native_decision.prepare(global_spec,{},QUESTIONS)
-    assert original.cache_key!=native_decision.prepare(kr_spec,{},QUESTIONS).cache_key
+    with pytest.raises(providers.ProviderError,match='provider_region_unavailable'):
+        native_decision.prepare(kr_spec,{},QUESTIONS)
+    from dataclasses import replace
+    assert original.cache_key!=replace(original,spec=kr_spec).cache_key
     from copy import deepcopy
     reversed_=deepcopy(QUESTIONS)
     reversed_['base']['criteria']=dict(reversed(list(reversed_['base']['criteria'].items())))

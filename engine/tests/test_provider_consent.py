@@ -38,7 +38,7 @@ def test_new_vendor_change_invalidates_plan_environment(monkeypatch):
 def test_optional_clarity_is_separate_in_all_upstage(monkeypatch):
     monkeypatch.setenv('PP_SENTENCE_PROVIDER','upstage')
     monkeypatch.setenv('PP_DECISION_PROVIDER','upstage')
-    monkeypatch.setenv('PP_UPSTAGE_REGION','kr')
+    monkeypatch.setenv('PP_UPSTAGE_REGION','global')
     creds=service.Credentials(typesafe='clarity-canary',upstage='upstage-canary')
     rows=recipients.ask(creds,{'available':True})
     assert [(r['stage'],r['provider'].lower()) for r in rows]==[('reasons','upstage'),('distribution','upstage'),('clarity','typesafe')]

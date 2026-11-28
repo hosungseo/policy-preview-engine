@@ -13,7 +13,7 @@ def _env(name: str, default: str = "") -> str:
 
 def jev_price_per_m_input() -> float:
     """Input-token price for the currently selected decision-model provider (and Upstage model)."""
-    if _env("PP_JEV_PROVIDER", "api").lower() == "upstage":
+    if _env("PP_JEV_PROVIDER", "upstage").lower() == "upstage":
         from pp import jev
         return jev.upstage_price_per_m_input(_env("PP_JEV_MODEL", "solar-decide"))
     return 0.042
@@ -86,7 +86,7 @@ def load() -> Settings:
     return Settings(
         data_dir=data_dir,
         web_out=_path("PP_WEB_OUT", "web/out"),
-        jev_provider=_env("PP_JEV_PROVIDER", "api").lower(),
+        jev_provider=_env("PP_JEV_PROVIDER", "upstage").lower(),
         n=_int("PP_SURVEY_N", 3000),
         threads=_int("PP_SURVEY_THREADS", 16),
         workers=_int("PP_WORKERS", 1),
