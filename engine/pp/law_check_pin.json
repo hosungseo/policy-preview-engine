@@ -1,0 +1,9 @@
+{
+  "prompts/1-extract-claims.md": "dc6fffc21589eeef99055faa95714d5201f61204538a534be837c928fc360595",
+  "prompts/2-judge.md": "bff5eed1546e8f4129ee09bf71caac958a4f2bec60afb136984bd4b7d66d5a14",
+  "result.md": "9f2d98a1458b47f78e0a6b7c76d065742b7f422e7398a287960ab171704a7504",
+  "README.md": "c9a29ce6a23b53e72e2413894ca47229803cea73d62fe9cf13c68a80488c57c9",
+  "cases.json": "d6a8948d774c51ce4c0979024faf50fc3dcf7f2854baf76e86c139bfc77729e3",
+  "cases-ordinance.json": "0763ef218096e894fc72b846daa3bee2415a1035e9e2a4ed2721ae7613d5901a",
+  "sample-input.md": "7eb93fe859e36d8f03948169fa1770a2906fa26211bc1ed9df3224af2e96cd34"
+}
