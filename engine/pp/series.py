@@ -371,6 +371,10 @@ class SeriesRun:
         return series_analyze.tenure_overall({u: {"tenure": src[u]["tenure"]} for u in people if u in src})
 
     def run(self, only: tuple[str, ...] = (), export: bool = True) -> Path | None:
-        self.stage_tenure()
-        self.stage_measures(tuple(only))
-        return self.export() if export else None
+        from . import budget
+        ledger = budget.Budget(budget.Limits(max_cost_usd=None, max_concurrency=self.workers),
+                               self.dir / "budget.json", account_deep=True)
+        with ledger.scope():
+            self.stage_tenure()
+            self.stage_measures(tuple(only))
+            return self.export() if export else None

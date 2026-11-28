@@ -29,6 +29,11 @@ def tool_result(data: dict, *, error: bool = False, context: str = "") -> CallTo
                 "이 견적으로 실행해 달라고 말하세요. 유료 실행은 비용 동의 후 시작합니다.")
         if stages['distribution'].get('fallback'):
             text += "\n판단 모델이 없어 문장 모델 이유 소표본으로 대체합니다. 분포가 한쪽으로 쏠릴 수 있습니다."
+        if 'reservation_krw' in data:
+            text += f"\n예상 {data['estimated_cost_krw']['mid']}원 · 예약 {data['reservation_krw']}원(실행 비용 한도)"
+            cap = data.get('cap_check', {}).get('month')
+            if cap:
+                text += f"\n이번 달: 정산 {cap['settled']}원 · 예약 {cap['reserved']}원 · 이번 예약 뒤 {cap['after']}원 / 상한 {cap['cap']}원"
     else:
         result = data.get('result', {})
         reaction = data.get('status') == 'completed' and bool(result)

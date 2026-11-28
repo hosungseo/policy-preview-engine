@@ -195,10 +195,14 @@ def review_response(data, index=None):
     elif data.get("plan_id"):
         cost = data["estimated_cost_usd"]
         head += ["비용 견적이며 검토 결과가 아닙니다.",
-                 f"예상 {cost['mid'] * 1600:.0f}원 · 예약 {cost['high'] * 1600:.0f}원",
+                 f"예상 {data['estimated_cost_krw']['mid']}원 · 예약 {data['reservation_krw']}원",
                  "보내는 곳: " + " · ".join(data["destinations"]),
                  f"보내기 전 가린 항목 {sum(data['masked'].values())}개", mcp_copy.REVIEW_LEGAL_NOTICE]
         following = mcp_copy.REVIEW_NEXT["estimate"]
+        for scope, label in (("case", "이번 건"), ("month", "이번 달")):
+            cap = data.get("cap_check", {}).get(scope)
+            if cap:
+                head.append(f"{label}: 정산 {cap['settled']}원 · 예약 {cap['reserved']}원 · 이번 예약 뒤 {cap['after']}원 / 상한 {cap['cap']}원")
     elif schema == "pp.review/1":
         counts = data["counts"]
         head += [mcp_copy.REVIEW_NOTICE,

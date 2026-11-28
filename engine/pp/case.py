@@ -148,6 +148,11 @@ def locked(value):
         filelock_util.lock_file(handle)
         try:
             record = Record(directory, _read(directory / "case.json"))
+            from . import monthly
+            accounting = monthly.case_snapshot(record.data["id"])
+            if accounting is not None:
+                record.data["cost"], settled_runs = accounting
+                record.data["pending_runs"] = [r for r in record.data["pending_runs"] if r["run_id"] not in settled_runs]
             yield record
             record.update_state()
             _write(directory / "case.json", record.data)

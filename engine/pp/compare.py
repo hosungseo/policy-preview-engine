@@ -37,7 +37,7 @@ def compare_runs(parent: Path, policy: Path, destination: Path, *, question: str
         raise provenance.InputMismatch("comparison inputs changed; choose a new comparison directory")
     destination.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps({"input_hash": fingerprint, **inputs}, ensure_ascii=False, indent=1), encoding="utf-8")
-    ledger = budget.Budget(limits, destination / "budget.json")
+    ledger = budget.Budget(limits, destination / "budget.json", account_deep=True)
     results = {}
     with ledger.scope():
         for arm, text in (("before", original["text"]), ("after", revised["text"])):

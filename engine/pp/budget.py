@@ -97,6 +97,10 @@ def use_prices(rates):
         _prices.reset(token)
 
 
+def price_overrides():
+    return _prices.get()
+
+
 def prices(role, mock=False):
     if mock:
         return (0.0, 0.0)

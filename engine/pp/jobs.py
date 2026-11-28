@@ -12,12 +12,19 @@ from .run_experience import RunExperience
 from .run_plans import Plans
 from .review_experience import ReviewExperience
 
-from . import public_rules, service, mcp_setup
+from . import monthly, public_rules, service, mcp_setup
 
 
 class Jobs(ReviewExperience, RunExperience):
     def __init__(self):
         self._runs: dict[str, dict] = {}
+        self._run_locks = {}
+        # Startup recovery is fail closed for paid work, but must not prevent free tools.
+        self._ledger_problem = None
+        try:
+            monthly.cleanup()
+        except mcp_setup.SetupError as exc:
+            self._ledger_problem = exc.code
         self._lock = Lock()
         self._plans = Plans()
         self._started_at = {}
@@ -42,25 +49,51 @@ class Jobs(ReviewExperience, RunExperience):
                                          limits=limits, conditions=conditions, decision_sample=decision_sample, credentials=credentials, baseline=baseline),
         })
         with self._lock:
+            reservation = monthly.reserve("ask", limits.max_cost_usd, run_id=run_id)
+            if reservation:
+                self._run_locks[run_id] = reservation.handle
             self._runs[run_id] = initial
-        self._pool.submit(self._run, run_id, policy_text, sample, seed, credentials, i_confirm_public,
-                          limits, deepcopy(conditions), decision_sample, deepcopy(baseline))
-        return deepcopy(initial)
+            try:
+                self._pool.submit(self._run, run_id, policy_text, sample, seed, credentials, i_confirm_public,
+                                  limits, deepcopy(conditions), decision_sample, deepcopy(baseline), reservation)
+            except BaseException:
+                self._enqueue_failed(run_id, reservation)
+                raise
+            return deepcopy(initial)
 
-    def _run(self, run_id, policy_text, sample, seed, credentials, i_confirm_public, limits, conditions=None, decision_sample=None, baseline=None):
+    def _run(self, run_id, policy_text, sample, seed, credentials, i_confirm_public, limits, conditions=None, decision_sample=None, baseline=None, reservation=None):
         with self._lock:
             self._runs[run_id] = {**self._runs[run_id], "status": "running", "stage": "preparing"}
             self._started_at[run_id] = monotonic()
         try:
             with run_progress.track(lambda stage: self._stage(run_id, stage)):
-                result = service.run_policy(policy_text, sample=sample, seed=seed, credentials=credentials, i_confirm_public=i_confirm_public, limits=limits, conditions=conditions, decision_sample=decision_sample, baseline=baseline)
+                result = service.run_policy(policy_text, sample=sample, seed=seed, credentials=credentials, i_confirm_public=i_confirm_public, limits=limits, conditions=conditions, decision_sample=decision_sample, baseline=baseline, **({"reservation": reservation} if reservation else {}))
             update = {"status": "completed", "result": result}
         except Exception as exc:
             update = {"status": "failed", **mcp_setup.error_payload(exc)}
             if hasattr(exc, "budget_snapshot"):
                 update["budget"] = exc.budget_snapshot
+        finally:
+            # Service normally owns settlement; cover failures before entering it, too.
+            if reservation and not reservation.handle.closed:
+                try:
+                    journal = reservation.path.with_suffix(".attempts.jsonl")
+                    if journal.exists() and journal.stat().st_size == 0:
+                        monthly.settle(reservation, {"cost_usd": 0, "attempts": []})
+                finally:
+                    reservation.close()
         with self._lock:
+            self._run_locks.pop(run_id, None)
             self._runs[run_id] = {**self._runs[run_id], **update}
+
+    def _enqueue_failed(self, run_id, reservation):
+        if reservation:
+            try:
+                monthly.settle(reservation, {"cost_usd": 0, "attempts": []}, reason="enqueue_failed")
+            finally:
+                reservation.close()
+        self._run_locks.pop(run_id, None)
+        self._runs.pop(run_id, None)
 
     def get(self, run_id: str, view="full") -> dict:
         if view not in {"summary", "full"}:

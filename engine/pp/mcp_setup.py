@@ -46,7 +46,9 @@ class SetupError(ValueError):
 
 def error_payload(exc: Exception) -> dict:
     """Never include remote exception text, submitted ids, paths or credential values."""
+    from . import jev
     code = (exc.code if isinstance(exc, SetupError) else
+            "model_opt_in_required" if isinstance(exc, jev.JevError) and "model_opt_in_required" in str(exc) else
             "internal_error" if isinstance(exc, KeyError) else
             "budget_exceeded" if isinstance(exc, budget.BudgetExceeded) else
             "panel_not_ready" if isinstance(exc, config.DataMissing) else "internal_error")
@@ -152,7 +154,15 @@ def check_setup() -> dict:
         problems.append(error_payload(SetupError("missing_model_key")))
     if not mock and not panel:
         problems.append(error_payload(SetupError("panel_not_ready")))
-    return public_rules.envelope({"mode": "mock" if mock else "real", "ready": mock or (key and panel),
+    from . import monthly
+    try:
+        ledger = monthly.status()
+    except SetupError as exc:
+        ledger = {"available": False, **error_payload(exc)}
+        problems.append(error_payload(exc))
+    return public_rules.envelope({"ledger": ledger,
+        "budget_advice": "전용 API 키와 제공자 콘솔의 월 지출 한도를 함께 설정하세요. ppservice는 별도 장부이므로 키를 나누세요.",
+        "mode": "mock" if mock else "real", "ready": mock or (key and panel),
         "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": mock or key},
         "review": {"execution_available": mock, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
                    "message": "검토받기는 키만 있으면 됩니다. 실제 검토 실행은 아직 준비 중입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},

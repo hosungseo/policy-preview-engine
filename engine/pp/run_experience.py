@@ -2,7 +2,7 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from . import public_rules, review_export, service, mcp_setup
+from . import monthly, public_rules, review_export, service, mcp_setup
 
 
 class RunExperience:
@@ -52,10 +52,18 @@ class RunExperience:
                 **({"result_label": mcp_setup.TRIAL_LABEL, "trial_notice": mcp_setup.TRIAL_NOTICE} if mcp_setup.mock_mode() else {}),
                 "estimate": service.estimate(settings["policy_text"], settings["sample"],
                     i_confirm_public=settings["i_confirm_public"], limits=settings["limits"], conditions=settings["conditions"], decision_sample=settings["decision_sample"], baseline=settings["baseline"])})
+            reservation = monthly.reserve("ask", settings["limits"]["max_cost_usd"], run_id=run_id)
+            if reservation:
+                self._run_locks[run_id] = reservation.handle
             self._runs[run_id] = initial
             self._plans.items[plan_id]["run_id"] = run_id
-            self._pool.submit(self._run, run_id, settings["policy_text"], settings["sample"],
-                              settings["seed"], credentials, settings["i_confirm_public"], settings["limits"], deepcopy(settings["conditions"]), settings["decision_sample"], deepcopy(settings["baseline"]))
+            try:
+                self._pool.submit(self._run, run_id, settings["policy_text"], settings["sample"],
+                                  settings["seed"], credentials, settings["i_confirm_public"], settings["limits"], deepcopy(settings["conditions"]), settings["decision_sample"], deepcopy(settings["baseline"]), reservation)
+            except BaseException:
+                self._enqueue_failed(run_id, reservation)
+                self._plans.items[plan_id]["run_id"] = None
+                raise
             return deepcopy(initial)
 
     def _stage(self, run_id, stage):

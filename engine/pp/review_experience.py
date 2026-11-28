@@ -2,11 +2,12 @@
 from copy import deepcopy
 from dataclasses import asdict
 import json
+import math
 import os
 from time import monotonic
 from uuid import uuid4
 
-from . import budget, case, fixes, mcp_setup, pii_mask, prompts, public_rules, review_lenses, run_progress, service, summary_card
+from . import budget, case, fixes, lines, monthly, mcp_setup, pii_mask, prompts, public_rules, review_lenses, run_progress, service, summary_card
 from .run_plans import environment
 
 
@@ -30,11 +31,14 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     normalized = asdict(service.normalize_limits(limits))
     normalized["max_output_tokens"] = min(normalized["max_output_tokens"], 3000)
     mock = mcp_setup.mock_mode()
-    rate = budget.prices("llm", mock=mock) or (1, 5)
-    masked_text, masked, _ = pii_mask.mask(policy_text)
-    payloads = [prompts.review_lens(lens, masked_text) for lens in requested]
-    high = sum((len(json.dumps(payload, ensure_ascii=False).encode()) + 1024) * rate[0] + normalized["max_output_tokens"] * rate[1] for payload in payloads) * 2 / 1e6
-    mid = high / 3
+    rate = (0, 0) if mock else service.model_prices()["llm"]
+    numbered = "\n".join(row["n"] + "|" + row["text"] for row in lines.split(policy_text))
+    masked_text, masked, _ = pii_mask.mask(numbered)
+    payloads = [[system + ("" if mock else public_rules.SYSTEM_RULES), prompt]
+                for system, prompt in (prompts.review_lens(lens, masked_text) for lens in requested)]
+    bounds = [budget.call_reservation("review_lens", payload, rate, limits=budget.Limits(**normalized)) for payload in payloads]
+    high = math.ceil((math.fsum(bounds) + max(2, math.ceil(len(bounds) * .2)) * max(bounds)) * 10000) / 10000
+    mid = sum((len(system) + len(prompt)) * rate[0] + min(1500, normalized["max_output_tokens"]) * rate[1] for system, prompt in payloads) / 1e6
     if normalized["max_cost_usd"] is not None and normalized["max_cost_usd"] < high:
         raise mcp_setup.SetupError("estimate_over_cap")
     normalized["max_cost_usd"] = high
@@ -43,6 +47,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
                  destinations=["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
                  requires_consent=not mock, budget_limits=normalized,
                  **({"cap_check": {"mode": "mock_bypass"}, "trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
+    monthly.quote(quote, high, case.identity(from_id)[0] if from_id else None)
     settings = dict(kind="review", policy_text=policy_text if from_id is None else None, from_id=from_id,
                     public_check=confirmation, lenses=requested, limits=normalized,
                     prompt_hash=case.digest(prompts.REVIEW_RULE + json.dumps(prompts.REVIEW_LENSES, ensure_ascii=False)), masked=masked)

@@ -46,6 +46,7 @@ EGM_ERRORS = {
     "case_cap_reached": ("이번 건의 비용 상한에 닿았습니다.", "남은 지적을 저장하세요."),
     "monthly_cap_reached": ("이번 달 비용 상한에 닿았습니다.", "남은 지적을 저장하고 다음 달에 이어 가세요."),
     "ledger_unavailable": ("비용 장부를 사용할 수 없습니다.", "설치 담당자에게 장부 점검을 부탁하세요."),
+    "model_opt_in_required": ("Solar 베타 약관 동의가 필요합니다.", "Upstage 콘솔에서 Solar 베타 약관에 동의하세요."),
     "feature_disabled": ("이 기능의 실행이 아직 열리지 않았습니다.", "0원 체험 설정에서 검토 흐름을 확인하세요."),
     "law_check_limit": ("근거 대조 횟수 상한에 닿았습니다.", "남은 지적을 저장하세요."),
     "law_mcp_unavailable": ("법령 조회에 연결하지 못했습니다.", "연결 상태를 확인한 뒤 다시 견적을 내세요."),
@@ -210,6 +211,7 @@ class ErrorCopy:
 
 
 ERRORS: dict[str, ErrorCopy] = {
+    "model_opt_in_required": ErrorCopy("`Solar` 베타 약관 동의가 필요합니다.", "`Upstage` 콘솔에서 `Solar` 베타 약관에 동의하세요.", "무료 예시와 고치기·취지 확인은 비용이 없습니다."),
     # Wired in mcp.py: errors raised by the MCP layer itself. Never echo submitted names or values.
     "extra_argument": ErrorCopy(
         "이 도구에 없는 칸이 들어와서 실행하지 않았습니다.",

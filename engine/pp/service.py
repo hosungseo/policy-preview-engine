@@ -7,6 +7,7 @@ import os
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -138,14 +139,17 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
                       "분포 판단과 이유 수집 비용을 분리했으며 선택적 Jev 명료성 점검 비용은 포함하지 않습니다."})
 
 
-def review_policy(version, lenses, limits):
+def review_policy(version, lenses, limits, reservation=None):
     from . import review_lenses
-    return review_lenses.run(version, lenses, limits)
+    if not mcp_setup.mock_mode():
+        raise mcp_setup.SetupError("feature_disabled")
+    with _paid_run("review", {"limits": limits, "case_id": version["case_id"]}, reservation=reservation):
+        return review_lenses.run(version, lenses, limits)
 
 
 def _api_transport(credentials: Credentials):
     def call(task, system, prompt, model, timeout):
-        body = json.dumps({"model": MODEL, "max_tokens": budget.output_limit(16384 if task != "react" else 1024),
+        body = json.dumps({"model": MODEL, "max_tokens": budget.output_limit(task=task),
                            "system": system, "messages": [{"role": "user", "content": prompt}]}).encode()
         request = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
             "x-api-key": credentials.anthropic, "anthropic-version": "2023-06-01", "content-type": "application/json"})
@@ -313,16 +317,57 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
 
 def run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 42,
                credentials: Credentials | None = None, i_confirm_public: bool = False, limits=None,
-               conditions=None, decision_sample=None, baseline=None) -> dict:
+               conditions=None, decision_sample=None, baseline=None, reservation=None) -> dict:
     validate(policy_text, sample, seed, i_confirm_public)
     limits = normalize_limits(limits)
     decision_sample = normalize_decision_sample(decision_sample)
     baseline = normalize_baseline(policy_text, baseline)
-    ledger = budget.Budget(limits)
-    with ledger.scope(), budget.use_prices({"llm": (1.0, 5.0), "jev": (jev.price_per_m_input(), 0.0)}), mcp_setup.runtime(max(sample, decision_sample) if mcp_setup.mock_mode() else sample):
+    mcp_setup.preflight(credentials or Credentials.from_env())
+    with _paid_run("ask", {"limits": limits}, reservation=reservation) as ledger, mcp_setup.runtime(max(sample, decision_sample) if mcp_setup.mock_mode() else sample):
         try:
-            return mcp_setup.mark_result(_run_policy(policy_text, sample=sample, seed=seed, credentials=credentials,
+            result = mcp_setup.mark_result(_run_policy(policy_text, sample=sample, seed=seed, credentials=credentials,
                                i_confirm_public=i_confirm_public, limits=limits, conditions=conditions, decision_sample=decision_sample, baseline=baseline))
         except Exception as exc:
             exc.budget_snapshot = ledger.snapshot()
             raise
+    if getattr(ledger, "settlement_warning", None):
+        result.setdefault("warnings", []).append(ledger.settlement_warning)
+        result["budget"]["settlement_warning"] = ledger.settlement_warning
+    return result
+
+
+@contextmanager
+def _paid_run(kind, settings, reservation=None):
+    """One accounting boundary for public execution, including failure and cancellation."""
+    from . import monthly
+    limits = normalize_limits(settings.get("limits"))
+    if reservation is None:
+        reservation = monthly.reserve(kind, limits.max_cost_usd, case_id=settings.get("case_id"))
+    ledger = None
+    failure = None
+    try:
+        ledger = budget.Budget(limits, reservation.path if reservation else None,
+                               lock_handle=reservation.handle if reservation else None)
+        with ledger.scope(), budget.use_prices(model_prices()):
+            yield ledger
+    except BaseException as exc:
+        failure = exc
+        if ledger is not None:
+            exc.budget_snapshot = ledger.snapshot()
+        raise
+    finally:
+        if reservation is not None:
+            try:
+                # An unreadable Budget may already contain paid calls. Leave it reserved.
+                if ledger is not None and not monthly.settle(reservation, ledger.snapshot()):
+                    warning = "비용 장부 정산을 마치지 못했습니다. 다음 실행 전에 호출 일지로 정산합니다."
+                    ledger.settlement_warning = warning
+                    if failure is not None:
+                        failure.budget_snapshot["settlement_warning"] = warning
+            finally:
+                reservation.close()
+
+
+def model_prices():
+    """Public model rates; a request-local override supports offline accounting tests."""
+    return budget.price_overrides() or {"llm": (1.0, 5.0), "jev": (jev.price_per_m_input(), 0.0)}

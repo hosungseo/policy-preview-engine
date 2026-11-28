@@ -4,7 +4,7 @@ from dataclasses import asdict
 import os
 from uuid import uuid4
 
-from . import service
+from . import monthly, service
 
 RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 AI 반응 판단 3,000명과 문장 모델 이유 200명이며, 판단 상한은 5,000명입니다. 실제 사람 조사가 아닙니다.'}
 
@@ -12,7 +12,7 @@ RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 A
 def environment(credentials):
     return {'model': service.MODEL, 'clarity_enabled': bool(credentials.typesafe),
             'decision_enabled': service.numbers.enabled(credentials),
-            'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_EGM_CASE_CAP_KRW', 'PP_EGM_MONTHLY_CAP_KRW')},
+            'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_CASE_CAP_KRW', 'PP_MONTHLY_CAP_KRW')},
             'review_rules': 'review/1:pii/1:lines/1'}
 
 
@@ -26,6 +26,7 @@ class Plans:
         normalized = asdict(service.normalize_limits(limits))
         decision_sample = service.normalize_decision_sample(decision_sample)
         quote = service.estimate(policy_text, sample, i_confirm_public=i_confirm_public, limits=normalized, conditions=deepcopy(conditions), decision_sample=decision_sample, baseline=deepcopy(baseline))
+        monthly.quote(quote, normalized["max_cost_usd"])
         plan_id = uuid4().hex
         settings = dict(policy_text=policy_text, sample=sample, seed=seed,
                         i_confirm_public=i_confirm_public, limits=normalized, conditions=deepcopy(conditions), decision_sample=decision_sample, baseline=deepcopy(baseline))

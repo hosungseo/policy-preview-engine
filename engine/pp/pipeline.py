@@ -81,7 +81,7 @@ class Run:
             raise provenance.InputMismatch("legacy results without input_hash; use a new run directory")
         self.meta.update(input_hash=fingerprint, execution_inputs=inputs)
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.budget = budget.Budget(limits, self.dir / "budget.json")
+        self.budget = budget.Budget(limits, self.dir / "budget.json", account_deep=True)
         _write(self.dir / "policy.json", self.policy)
         self.save_meta()
 

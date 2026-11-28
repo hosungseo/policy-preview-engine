@@ -1,5 +1,6 @@
 """P1 mock reviewers, citation verification and deterministic merging."""
 from copy import deepcopy
+from contextlib import nullcontext
 import json
 import re
 
@@ -64,14 +65,17 @@ def run(version, requested, limits):
     masked_text, counts, mapping = pii_mask.mask("\n".join(r["n"] + "|" + r["text"] for r in version["lines"]))
     masked_rows = [{"n": row.split("|", 1)[0], "text": row.split("|", 1)[1]} for row in masked_text.splitlines()]
     findings, lenses, dropped, merged, adjusted = [], [], dict(quote_mismatch=0, safety=0), 0, 0
-    ledger = budget.Budget(limits, path=None)
-    with ledger.scope(), llm.use_transport(None, provider_name="mock", model="mock"):
+    ledger = budget.current() or budget.Budget(limits, path=None)
+    with (nullcontext(ledger) if budget.current() else ledger.scope()), llm.use_transport(None, provider_name="mock", model="mock"):
         run_progress.report("reviewing")
         for lens in requested:
             before = len(ledger.entries)
             system, prompt = prompts.review_lens(lens, masked_text)
             try:
                 data = llm.complete_json("review_lens", system, prompt, model="mock", validate=validate, retries=1)
+            except budget.BudgetExceeded:
+                lenses.append(dict(id=lens, status="stopped_at_cap", calls=len(ledger.entries) - before))
+                continue
             except llm.LLMError:
                 lenses.append(dict(id=lens, status="format_error", calls=len(ledger.entries) - before))
                 continue

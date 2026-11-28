@@ -73,7 +73,7 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
         try:
             return service.estimate(body.policy_text, body.sample, i_confirm_public=body.i_confirm_public,
                                     limits=body.limits, conditions=body.conditions, decision_sample=body.decision_sample, baseline=body.baseline)
-        except service.RequestError as e:
+        except mcp_setup.SetupError as e:
             raise HTTPException(400, str(e)) from None
 
     @app.post("/runs", status_code=202)
@@ -85,7 +85,7 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
         try:
             return jobs.start(body.policy_text, body.sample, body.seed, keys, body.i_confirm_public,
                               body.limits, body.conditions, body.decision_sample, body.baseline)
-        except service.RequestError as e:
+        except mcp_setup.SetupError as e:
             raise HTTPException(400, str(e)) from None
 
     @app.get("/runs/{run_id}")

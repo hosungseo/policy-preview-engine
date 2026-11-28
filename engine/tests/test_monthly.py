@@ -409,3 +409,18 @@ def test_corrupt_ledger_does_not_disable_free_case_access():
     r.close()
     next((config.data_dir() / "ledger").glob("????-??.json")).write_text("broken")
     assert case.load(version)["text"] == POLICY
+
+
+def test_failed_budget_reload_never_zeroes_an_existing_paid_journal():
+    r = monthly.reserve("ask", 1)
+    ledger = budget.Budget(path=r.path, lock_handle=r.handle)
+    with ledger.scope(), budget.use_prices({"llm": (1, 5)}), ledger.attempt("llm:law_judge", ["s", "p"]):
+        budget.record_usage({"input_tokens": 100, "output_tokens": 100})
+    with r.path.with_suffix(".attempts.jsonl").open("a") as journal:
+        journal.write('{"index":')
+    with pytest.raises(budget.BudgetExceeded):
+        with service._paid_run("ask", {"limits": budget.Limits()}, reservation=r):
+            pytest.fail("corrupt journal must not resume")
+    assert entries()[0]["status"] == "reserved"
+    monthly.cleanup()
+    assert entries()[0]["settled_krw"] == 1

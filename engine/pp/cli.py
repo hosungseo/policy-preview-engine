@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import budget, config, llm, public_rules, service
+from . import budget, config, jev, llm, monthly, mcp_setup, public_rules, service
 
 
 def _load_conditions(raw: str | None):
@@ -59,8 +59,23 @@ def main(argv: list[str] | None = None) -> int:
     trend.add_argument("--target-year", type=int, required=True)
     trend.add_argument("--as-of", required=True, help="Prediction cutoff, YYYY-MM-DD")
     trend.add_argument("--method", choices=("last", "linear"), default="last")
+    ledger = sub.add_parser("ledger", help="로컬 비용 장부 확인")
+    ledger_sub = ledger.add_subparsers(dest="ledger_cmd", required=True)
+    status = ledger_sub.add_parser("status", help="장부를 바꾸지 않는 요약")
+    status.add_argument("--json", action="store_true")
+    resolve = ledger_sub.add_parser("resolve", help="제공자 콘솔 확인 뒤 사람이 장부 정산")
+    resolve.add_argument("entry_id")
+    resolve.add_argument("--amount", type=int, required=True)
+    resolve.add_argument("--reason", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "ledger":
+            if args.ledger_cmd == "status":
+                print(json.dumps(monthly.status(), ensure_ascii=False, indent=None if args.json else 2))
+            else:
+                result = monthly.resolve(args.entry_id, args.amount, args.reason, stream=sys.stdin, output=sys.stderr)
+                print(json.dumps(result, ensure_ascii=False))
+            return 0
         if args.cmd == "slice-results":
             from .numbers import slice_results
             try:
@@ -110,10 +125,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(body, end="")
         return 0
+    except jev.JevError as exc:
+        error = mcp_setup.error_payload(exc)
+        print(public_rules.NOTICE + "\nerror: " + error["error"], file=sys.stderr)
+        return 2
     except (llm.LLMError, budget.BudgetExceeded):
         print(public_rules.NOTICE + "\nerror: 모델 응답 처리 실패. 키·잔액·연결과 문안을 확인하세요.", file=sys.stderr)
         return 2
-    except service.RequestError as e:
+    except mcp_setup.SetupError as e:
         # Known local configuration errors contain no provider response or secret.
         print(f"{public_rules.NOTICE}\nerror: {e}", file=sys.stderr)
         return 2
