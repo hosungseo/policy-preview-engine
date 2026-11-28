@@ -114,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         text = args.policy.read_text(encoding="utf-8")
         preview = service.estimate(text, args.sample, i_confirm_public=args.i_confirm_public,
                                    limits=limits, conditions=conditions, decision_sample=args.decision_sample, baseline=baseline)
+        monthly.quote(preview, limits.max_cost_usd)
         from dataclasses import asdict
         from . import cli_plans
         settings = dict(sample=args.sample, seed=args.seed, i_confirm_public=args.i_confirm_public,

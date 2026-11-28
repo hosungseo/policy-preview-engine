@@ -284,6 +284,8 @@ def test_public_cli_plan_binds_conditions_and_is_single_use(tmp_path,monkeypatch
     policy.write_text('공개된 가상 교통 지원 안내입니다.')
     assert cli.main(['estimate',str(policy),'--sample','1'])==0
     plan=json.loads(capsys.readouterr().out)
+    assert plan['reservation_krw']==16000
+    assert plan['cap_check']['month']['cap']==50000
     calls=[]
     def fake(*a,**kwargs):
         assert kwargs['reservation'].handle and not kwargs['reservation'].handle.closed
