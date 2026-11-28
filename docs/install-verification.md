@@ -1,5 +1,9 @@
 # 설치 검증 기록
 
+## v1.0.0 공개 직후 재검증 필수
+
+위 설치 명령은 출시 태그 `v1.0.0`을 사용합니다. 이 태그는 아직 만들지 않았습니다. 승인 후 태그를 만든 즉시 빈 HOME·캐시에서 cold-install을 다시 증명해야 합니다. 현재 도구 목록은 `apply_fixes`·`check_intent`를 포함한 11개이며, 아래 9개 기록은 이전 커밋의 역사적 증거입니다. 아래 Git URL 명령은 출시용으로 갱신했으므로 이전 검증 때 실행한 명령과는 참조가 다릅니다.
+
 ## 2026-11-28 — 공개 main `ae3bcc3`
 
 GitHub HTTPS URL로 새로 복제한 저장소의 HEAD와 origin/main은 모두 `ae3bcc38a2898089cb4cfc078a1453ffa9101449`였습니다. macOS arm64, Claude Code 2.1.330, Codex CLI 0.171.0에서 실제 사용자 설정·인증을 복사하지 않고 임시 HOME·클라이언트 설정·캐시를 사용했습니다. API 키·패널·유료 모델 호출 없이 설치·등록·무료 흐름을 확인했습니다.
@@ -17,7 +21,7 @@ GitHub HTTPS URL로 새로 복제한 저장소의 HEAD와 origin/main은 모두 
 README에 새로 안내한 다음 command/args를 별도의 빈 HOME과 빈 uv 캐시에서 그대로 실행했습니다. 환경변수는 PATH·언어·임시 경로만 허용해 API 키와 기존 설정을 상속하지 않았고, 실제 Desktop 설정은 열거나 수정하지 않았습니다.
 
 ```sh
-uvx --python 3.12 --from git+https://github.com/hosungseo/policy-preview-engine@ae3bcc38a2898089cb4cfc078a1453ffa9101449 pp mcp
+uvx --python 3.12 --from git+https://github.com/hosungseo/policy-preview-engine@v1.0.0 pp mcp
 ```
 
 uv가 GitHub에서 받은 커밋도 `ae3bcc38a2898089cb4cfc078a1453ffa9101449`였습니다. 저장소 수동 복제·venv·pip·절대 경로 입력 없이 Python 3.12와 패키지를 준비했고 JSON-RPC stdio의 `initialize`(2025-11-25) → `tools/list`(9개) → `check_setup` → `try_example(example="subway-free-ride")` → `slice_results(filters={"age_band":"60대"})`가 통과했습니다. 키·패널 없음, 무료 예시 completed·cost_usd=0, 재집계 model_calls=0·cost_usd=0을 확인했습니다. 첫 다운로드에는 네트워크를 허용하고, 이후 같은 설정을 모든 네트워크가 차단된 macOS sandbox에서 다시 시작해 같은 무료 흐름을 확인했습니다. 검증한 커밋에 고정해 설치와 오프라인 재시작을 재현할 수 있게 했습니다.

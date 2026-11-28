@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "policy-preview-engine"
-version = "0.2.0"
+version = "1.0.0"
 description = "Synthetic policy consultation planning with local CLI, HTTP and MCP interfaces"
 requires-python = ">=3.12"
 license = "Apache-2.0"

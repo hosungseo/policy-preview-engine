@@ -23,3 +23,10 @@ description: 백번 미리 묻다 설치 직후 안내와 정책 문안 사전 �
 공개·가상 문안만 받으세요. 비공개 문안·개인정보를 입력하도록 유도하지 마세요. `estimate`로 예상 비용·시간·규모·상한을 제시하고 유료 실행 동의를 받으세요. 승인된 조건의 `plan_id`로만 `start_run`을 부르고 `get_run`으로 결과를 확인하세요. 조건이 바뀌면 재견적합니다. 키가 없으면 무료 예시를 계속 쓸 수 있고, 실제 실행의 키·패널 준비는 README의 선택 설정을 안내하세요. 키를 대화나 도구 인자에 받지 마세요.
 
 세부 사용 안내는 MCP `pp://guide/start`와 내장 prompts를 읽으세요. 숫자 표현은 도구가 주는 고지와 한계를 그대로 따릅니다. 이 스킬은 엔진 MCP 연결 안내입니다. 별도 경량판의 정책 검토 절차는 [policy-preview-lite v1.0.0](https://github.com/hosungseo/policy-preview-lite/tree/v1.0.0)을 참고하며 여기 복제하지 않습니다.
+
+## 무료 예시 다음: 공고문 검토와 고치기
+
+발견되는 도구는 `check_setup`·`try_example`·`find_notice`·`get_notice`·`estimate`·`start_run`·`get_run`·`slice_results`·`save_review`·`apply_fixes`·`check_intent`의 11개입니다.
+공개·가상 여부와 미발표 결정·개인정보가 없음을 사용자에게 확인하고 `estimate(kind="review", public_check=...)`로 비용과 보내는 곳을 알리세요. 동의 뒤 `plan_id`로 실행합니다. 받은 번호만 `apply_fixes`로 적용하고, `check_intent`의 열린 항목을 보여 주세요. 해제 이유나 부서 확인은 대신 만들지 마세요. 수정안은 `from_id`로 새 견적을 받아 다시 검토합니다. 마지막 줄은 `다음 할 일:`로 끝내세요.
+검토·재검토·근거 대조는 건당 기본 10,000원 상한입니다. 미리 묻기(ask)는 실행당 기본 $10(16,000원)이며 두 경로 모두 월 50,000원에 합산합니다. 자동 가리기는 완전한 개인정보 탐지가 아닙니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다.
+근거 대조는 기본 꺼짐입니다. 소스 체크아웃 또는 고정 자료를 갖춘 `PP_LAW_CHECK_DIR`와 `PP_EGM_LAWCHECK=1`이 필요하며 기본 uvx·wheel에서는 비활성입니다.

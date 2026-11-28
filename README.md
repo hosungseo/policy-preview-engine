@@ -44,7 +44,7 @@ AI 앱 자체의 로그인·이용 조건은 별도입니다. 키는 내 문안�
 >
 > **나**: 수정안 검토받아 줘
 >
-> **비서**: 새 견적을 확인하고 동의하면 같은 다섯 관점으로 다시 검토받습니다. 건당 기본 상한 1만 원·월 상한 5만 원이며 예약 후 정산합니다.
+> **비서**: 새 견적을 확인하고 동의하면 같은 다섯 관점으로 다시 검토받습니다. 검토·재검토·근거 대조는 건당 기본 상한 1만 원입니다. 미리 묻기(ask)는 실행당 기본 $10(16,000원)이며 둘 다 월 상한 5만 원에 합산하고 예약 후 정산합니다.
 >
 > **나**: 저장해 줘
 >
@@ -86,7 +86,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
       "command": "uvx",
       "args": [
         "--python", "3.12",
-        "--from", "git+https://github.com/hosungseo/policy-preview-engine@ae3bcc38a2898089cb4cfc078a1453ffa9101449",
+        "--from", "git+https://github.com/hosungseo/policy-preview-engine@v1.0.0",
         "pp", "mcp"
       ]
     }
@@ -94,9 +94,9 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 }
 ```
 
-첫 실행은 다운로드 때문에 잠시 걸릴 수 있습니다. `uvx`를 찾지 못하면 uv 설치 후 앱과 컴퓨터를 다시 켜서 PATH가 반영되는지 확인하세요. 그래도 안 되면 아래 [고급 수동 연결](#mcp로-쓰기-고급-수동-설치와-연결)을 사용하세요. 검증한 공개 커밋에 고정해 설치합니다. 업데이트할 때는 새 릴리스 안내의 revision으로 설정의 `--from` 주소 끝을 바꾸고 앱을 다시 켜세요.
+첫 실행은 다운로드 때문에 잠시 걸릴 수 있습니다. `uvx`를 찾지 못하면 uv 설치 후 앱과 컴퓨터를 다시 켜서 PATH가 반영되는지 확인하세요. 그래도 안 되면 아래 [고급 수동 연결](#mcp로-쓰기-고급-수동-설치와-연결)을 사용하세요. 출시 참조는 `v1.0.0`이며 태그 공개 후 설치할 수 있습니다. 업데이트할 때는 새 릴리스 안내의 revision으로 설정의 `--from` 주소 끝을 바꾸고 앱을 다시 켜세요.
 
-macOS의 새 HOME에서 위 설정 그대로 stdio 연결·무료 예시·재집계를 검증했습니다. Desktop GUI와 로그인한 자연어 대화, Windows 네이티브 실행은 아직 확인하지 않았습니다. Desktop은 MCP 안내 메뉴와 읽을거리를 제공하며, Claude Code·Codex의 플러그인 스킬 설치와는 다릅니다.
+이전 공개 커밋은 macOS의 새 HOME에서 stdio 연결·무료 예시·재집계를 검증했습니다. `v1.0.0` 태그 직후 새 HOME에서 같은 검증을 다시 해야 합니다([검증 기록](docs/install-verification.md)). Desktop GUI와 로그인한 자연어 대화, Windows 네이티브 실행은 아직 확인하지 않았습니다. Desktop은 MCP 안내 메뉴와 읽을거리를 제공하며, Claude Code·Codex의 플러그인 스킬 설치와는 다릅니다.
 
 내 문안은 **“이 문안 비용부터 알려 줘”**로 시작하고 예상 비용·시간·상한에 동의한 뒤 실행합니다. [선택 설정](#선택-설정-내-문안으로-실제-실행)은 무료 예시에는 필요 없습니다. 별도 경량판은 [policy-preview-lite v1.0.0](https://github.com/hosungseo/policy-preview-lite/tree/v1.0.0)을 참고하세요.
 
@@ -205,7 +205,7 @@ claude mcp add --transport stdio policy-preview -- "$(pwd)/.venv/bin/pp" mcp
 >
 > **Claude**: AI가 상상한 반응입니다. 사람 응답은 0명입니다. 여론도 통계도 아닙니다. 누구에게 무엇을 물을지 정하는 데만 쓰세요.
 > 예시 「도시철도 무임승차 기준 연령 단계적 상향」(가상 정책안)의 **보관 결과**입니다. 새로 분석한 결과가 아니며 열람 비용은 0원입니다.
-> **숫자로 먼저 보기**: 합성 인물 모의 응답(실제 사람 0명)입니다. 여론조사가 아니며, 먼저 찾아갈 집단과 질문을 고르는 참고값입니다.
+> **숫자로 먼저 보기**: 실제 사람 응답 0명이며 합성 인물의 답은 실제 여론이 아닙니다. 이 도구는 여론조사나 공청회를 대신하지 않습니다. 발표 전 비공개 문안이나 개인정보는 입력하지 말고, 공개·가상 문안으로 먼저 만날 집단과 물어볼 질문을 고르는 데 쓰세요.
 > 규모: 합성 인물 풀 100만 명에서 AI가 5,000명의 반응을 추정(실제 조사 아님)(판단 모델: Jev · 이유 수집: 문장 모델 400명 별도, 대표 300·영향권 100)
 > 대표 패널 모의 분포: 찬성 쪽 47% · 반대 쪽 17% · 모름 36% (흔들림 폭 미측정: 집단 차이를 강조하지 않음)
 >
@@ -305,8 +305,8 @@ API·MCP의 `limits` 안 같은 이름(밑줄 사용)으로 조절합니다. 비
 추정에는 선택적 명료성 점검 비용이 포함되지 않지만 실제 실행의 공유 상한에는 포함됩니다.
 응답 사용량이 없거나 호출이 실패하면 예약 비용을 유지하며, 실패한 API·MCP 작업도 `budget`을 남깁니다.
 
-월 비용 장부는 `PP_DATA_DIR/ledger/`에 저장합니다. 기본 상한은 건당 10,000원(`PP_CASE_CAP_KRW`),
-월 50,000원(`PP_MONTHLY_CAP_KRW`)이며 환율은 1달러당 1,600원(`PP_KRW_PER_USD`)으로 올림 계산합니다.
+월 비용 장부는 `PP_DATA_DIR/ledger/`에 저장합니다. 검토·재검토·근거 대조의 기본 상한은 건당 10,000원(`PP_CASE_CAP_KRW`),
+월 50,000원(`PP_MONTHLY_CAP_KRW`)이며 미리 묻기(ask)의 별도 실행당 기본 $10(16,000원)도 월 합계에 포함합니다. 환율은 1달러당 1,600원(`PP_KRW_PER_USD`)으로 올림 계산합니다.
 미리 묻기는 실행 비용 한도 전체를 먼저 예약합니다(기본 $10 = 16,000원). 사용 후 차액은 돌려줍니다.
 검토 3,000·주장 뽑기 2,000·법 해석 1,000·반응 이유 1,024토큰의 작업 상한도 실행 한도와 함께 적용합니다.
 `pp ledger status --json`과 `check_setup`은 잠금·정리·쓰기 없이 요약을 읽습니다.
@@ -607,3 +607,9 @@ scripts/serve-profile.sh mock     # 키 없음, 모델 호출 없음
 ### 원본 다운로드 버전 확인 (2026-11-27)
 
 기존 2만 명 패널의 Nemotron-Personas-Korea 원본 revision은 `ada0f5b53a38bb5a30cce09358adde883c1ab63a`입니다. 9개 다운로드 메타데이터·원본 체크섬 및 2만 명의 전체 필드·프로필 대조로 확인했습니다. [근거와 적용 범위](docs/provenance/nemotron-source-revision.md)를 참고하세요. 저장된 사례와 애드온은 재생성하지 않았으며, 개별 과거 실행의 설정까지 입증한 것은 아닙니다.
+
+### 설치를 바꿔도 이어지는 기록
+
+`PP_DATA_DIR`를 지정하면 그 폴더를 씁니다. 생략하면 macOS는 `~/Library/Application Support/policy-preview`, Windows는 `%APPDATA%\policy-preview`, 그 밖은 `$XDG_DATA_HOME/policy-preview`(없으면 `~/.local/share/policy-preview`)입니다. CLI·MCP·플러그인·uvx가 같은 기록과 월 장부를 씁니다. 이전 저장소의 `data/ledger`·`data/cases`는 처음 사용할 때 잠금 안에서 복사·병합하며 원본은 남깁니다. 이전 실행이 진행 중이거나 기록이 충돌하면 실행을 막으므로 설치 담당자에게 병합을 요청하세요. 다른 설치 폴더의 이전 기록은 `PP_LEGACY_DATA_DIR`에 그 `data` 경로를 지정하면 같은 검사로 옮깁니다. 이전 `runs/`도 함께 옮깁니다. uvx 캐시를 지우기 전에 옮기세요. 별도로 지정한 `PP_DATA_DIR`는 자동으로 옮기지 않습니다.
+
+근거 대조는 `PP_EGM_LAWCHECK=1`과 고정 자료가 있는 소스 체크아웃 또는 `PP_LAW_CHECK_DIR`가 필요합니다. 기본 uvx·wheel 설치에서는 비활성입니다. `check_setup.ready_by_kind.law_check`를 확인하세요.

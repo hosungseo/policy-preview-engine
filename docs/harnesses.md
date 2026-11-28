@@ -18,7 +18,7 @@ Claude Code·Codex는 설치 후 새 대화를 열면 MCP와 안내 스킬을 �
 | --- | --- | --- | --- |
 | Claude Code | `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json` | `.mcp.json`의 `${CLAUDE_PLUGIN_ROOT}` | `skills/` |
 | Codex | `.agents/plugins/marketplace.json`, `.codex-plugin/plugin.json` | `mcp.json`의 `${PLUGIN_ROOT}` | `skills/`, 설치 후 안내는 `onboardingSkill` |
-| Claude Desktop | 사용자가 편집하는 `claude_desktop_config.json` | `uvx --python 3.12 --from git+https://github.com/hosungseo/policy-preview-engine@ae3bcc38a2898089cb4cfc078a1453ffa9101449 pp mcp` | 플러그인 스킬 없음, MCP 안내 제공 |
+| Claude Desktop | 사용자가 편집하는 `claude_desktop_config.json` | `uvx --python 3.12 --from git+https://github.com/hosungseo/policy-preview-engine@v1.0.0 pp mcp` | 플러그인 스킬 없음, MCP 안내 제공 |
 
 루트 `plugin.json`이 공통 이름·버전·설명·저작자 메타데이터의 기준입니다. 호환 매니페스트의 공통 값을 함께 갱신하세요. `.agents/plugins/`는 Codex용 카탈로그이며, 별도 서버나 스킬 사본이 아닙니다.
 
