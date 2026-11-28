@@ -175,6 +175,8 @@ def presentation(data):
             text.append(f"- {label}: {sum(c['status'] == status for c in version['changes'])}건")
         for change in version['changes']:
             text.append(f"- {_plain(change['source'])}: {FIX_STATUSES.get(change['status'], '확인 필요')} · 원래 줄 {_plain(', '.join(change.get('from_lines', [])))} → 고친 줄 {_plain(', '.join(change.get('to_lines', [])))}")
+            if change.get('reason'):
+                text.append('  이유: ' + _plain(change['reason']))
     text += ['', '## 취지 확인과 해제']
     for row in index['intents']:
         intent = artifacts[row['id']]

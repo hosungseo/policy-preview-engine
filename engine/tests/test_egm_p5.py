@@ -103,3 +103,17 @@ def test_saved_mock_markdown_keeps_law_b5_and_never_claims_clearance(tmp_path, m
     assert '여기서 멈춰도 됩니다' not in md
     assert md.rstrip().splitlines()[-1].startswith('다음 할 일:')
     assert not (tmp_path / 'data' / 'ledger').exists()
+
+
+def test_saved_markdown_keeps_recorded_fix_reason(tmp_path, monkeypatch):
+    from pp import case, review_export
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'mock')
+    monkeypatch.setenv('PP_DATA_DIR', str(tmp_path / 'data'))
+    case_id, original = case.create('접수는 창구에서 받습니다.', PUBLIC)
+    with case.locked(case_id) as record:
+        record.add_version('접수는 창구에서 받습니다.', parent_id=original,
+            changes=[dict(source='fix:1', op='replace', status='stale', from_lines=['L001'], to_lines=[],
+                          reason='담당자가 이 줄을 이미 고쳤으므로 번호를 확인하세요')])
+    result = review_export.save_case(case_id, str(tmp_path / 'saved'))
+    md = next(Path(p).read_text() for p in result['paths'] if p.endswith('.md'))
+    assert '담당자가 이 줄을 이미 고쳤으므로 번호를 확인하세요' in md
