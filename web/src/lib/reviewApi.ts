@@ -173,7 +173,7 @@ export interface Deep {
 export interface Notice { mapping_lbic_id?: string; announce_type?: string; source?: "api" | "web"; seq: string; title: string; agency: string; kind: string; period: string; url: string }
 export interface NoticeText extends Notice { text: string; full_length: number; clipped: boolean }
 
-export interface ModelSlot { name: string; where: string }
+export interface ModelSlot { name: string; where: string; destination?: string }
 export interface ModelProfile {
   kind: string; label: string; use: string; sentence: ModelSlot; decision: ModelSlot;
   choices: { kind: string; label: string; use: string }[];

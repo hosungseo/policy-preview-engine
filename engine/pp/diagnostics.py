@@ -371,7 +371,7 @@ def format_warnings_markdown(diag: dict) -> str:
     return "\n".join(lines)
 
 
-# ---- Multi-dimensional accuracy metrics (gemini.md #3) ----
+# ---- Multi-dimensional accuracy metrics  ----
 
 def _normalize_dist(dist: list[float]) -> list[float]:
     vals = [max(0.0, float(x)) for x in dist]

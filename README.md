@@ -33,7 +33,7 @@
 
 > 실제 사람 응답 0명이며 합성 인물의 답은 실제 여론이 아닙니다. 이 도구는 여론조사나 공청회를 대신하지 않습니다. 발표 전 비공개 문안이나 개인정보는 입력하지 말고, 공개·가상 문안으로 먼저 만날 집단과 물어볼 질문을 고르는 데 쓰세요.
 
-기본 문장 모델은 **Claude Haiku 5.5**, 기본 판단 모델은 **국내 기업 업스테이지의 판단 모델 Solar Decide(글로벌, 해외 전송·미국 AWS 위탁 가능)**입니다. OpenAI·Gemini·Upstage 문장 모델은 **실측 전**입니다. [모델·전송·검증 범위](#5-판단-모델-선택)를 확인하세요.
+기본 문장 모델은 **Claude Haiku 5.5**, 기본 판단 모델은 **국내 기업 업스테이지의 판단 모델 Solar Decide(글로벌, 해외 전송·미국 AWS 위탁 가능)**입니다. OpenAI·Gemini·Upstage 문장 모델은 **실측 전**입니다. [모델·전송·검증 범위](#5-문장판단-모델-따로-선택하기)를 확인하세요.
 
 [한계](LIMITATIONS.md) · [수치·무료 예시 재현](docs/reproduce.md) · [기여 안내](CONTRIBUTING.md) · [인용 정보](CITATION.cff)
 
@@ -183,12 +183,13 @@ pp api --port 8765
 curl -s http://127.0.0.1:8765/estimate -H 'Content-Type: application/json' \
   -d '{"policy_text":"도시철도 이용 지원 정책안","sample":12,"limits":{"max_cost_usd":2}}'
 curl -s http://127.0.0.1:8765/runs -H 'Content-Type: application/json' \
-  -d '{"policy_text":"도시철도 이용 지원 정책안","sample":12,"limits":{"max_cost_usd":2}}'
+  -d '{"plan_id":"앞선 estimate 응답의 plan_id"}'
 ```
 
+유료 `POST /runs`는 앞선 `/estimate`의 `plan_id`와 같은 실행 조건이 있어야 시작합니다. 계획은 서버 재시작 때 사라집니다.
 `POST /runs`는 HTTP 202와 `id`·`estimate`를 반환합니다. `GET /runs/{id}`를 조회하면
 `queued → running → completed` 또는 `failed` 상태와 결과를 받습니다.
-키는 서버 환경변수 또는 `X-Anthropic-Api-Key`·`X-Typesafe-Api-Key` 헤더로만 받습니다.
+키는 서버 환경변수 또는 `X-Anthropic-Api-Key`·`X-Typesafe-Api-Key`·`X-OpenAI-Api-Key`·`X-Google-Api-Key`·`X-Upstage-Api-Key` 헤더로만 받습니다. `/estimate`와 `/runs`에 같은 설정과 헤더를 사용하세요.
 JSON 본문의 키와 정의되지 않은 인자는 거절하며 제출값을 오류에 되비추지 않습니다.
 서버는 **localhost 전용**입니다. 공개 호스팅·인증 서버로 사용하지 마세요.
 
@@ -370,7 +371,7 @@ HTTP API와 MCP가 응답을 내보내기 직전에 한 번 더 검사합니다.
 
 더 깊게 보려면 내 컴퓨터에서 NeMo Guardrails 서버를 띄우고 `PP_SAFETY_GATE_URL=http://127.0.0.1:8090`을 지정합니다. 엔진은 같은 내용을 그 서버의 check mode(`POST /v1/checks`, 출력 검사)로 보냅니다. `PP_SAFETY_GATE_CONFIG`로 설정 이름을, `PP_SAFETY_GATE_TIMEOUT`(초, 기본 60)으로 기다릴 시간을 정합니다. 주소는 내 컴퓨터(loopback)만 받습니다. 서버가 막거나 응답하지 않으면 `block`에서는 내용을 가리고(안전 쪽으로 실패), `report`에서는 그 사실만 적습니다. Nemotron Content Safety·NemoGuard JailbreakDetect 연결은 검증 결과상 권장하지 않으며 기본으로 연결하지 않습니다. 선택 기능의 한계는 `docs/optional-experiments.md`를 보세요.
 
-모델 키는 결과·로그·장부·응답 캐시에 저장하지 않습니다. 제공자 오류는 원문 대신 고정 오류 번호로 남깁니다. 실행 문안과 합성 프로필은 이용자의 키로 Anthropic에,
+모델 키는 결과·로그·장부·응답 캐시에 저장하지 않습니다. 제공자 오류는 원문 대신 고정 오류 번호로 남깁니다. 실행 문안과 합성 프로필은 선택한 문장·판단 공급사로 보내며 견적과 저장 결과의 `recipients`에 실제 모델·목적지·단계별 내용을 남깁니다.
 선택적 명료성 점검 문안은 TypeSafe에 전송합니다. 실행 중 임시 반응 파일은 처리 후 삭제하며,
 CLI의 `--out`은 사용자가 지정한 결과 파일을 남깁니다.
 
@@ -637,3 +638,11 @@ Solar Decide API 입력은 모델 학습에 사용하지 않으며 서비스 제
 `PP_DATA_DIR`를 지정하면 그 폴더를 씁니다. 생략하면 macOS는 `~/Library/Application Support/policy-preview`, Windows는 `%APPDATA%\policy-preview`, 그 밖은 `$XDG_DATA_HOME/policy-preview`(없으면 `~/.local/share/policy-preview`)입니다. CLI·MCP·플러그인·uvx가 같은 기록과 월 장부를 씁니다. 이전 저장소의 `data/ledger`·`data/cases`는 처음 사용할 때 잠금 안에서 복사·병합하며 원본은 남깁니다. 이전 실행이 진행 중이거나 기록이 충돌하면 실행을 막으므로 설치 담당자에게 병합을 요청하세요. 다른 설치 폴더의 이전 기록은 `PP_LEGACY_DATA_DIR`에 그 `data` 경로를 지정하면 같은 검사로 옮깁니다. 이전 `runs/`도 함께 옮깁니다. uvx 캐시를 지우기 전에 옮기세요. 별도로 지정한 `PP_DATA_DIR`는 자동으로 옮기지 않습니다.
 
 근거 대조는 `PP_EGM_LAWCHECK=1`과 고정 자료가 있는 소스 체크아웃 또는 `PP_LAW_CHECK_DIR`가 필요합니다. 기본 uvx·wheel 설치에서는 비활성입니다. `check_setup.ready_by_kind.law_check`를 확인하세요.
+
+### v1.0.0 기존 실행 경로의 제한
+
+웹 서버(`python -m ppservice`, `scripts/serve-profile.sh`)의 유료 문항 설계·설문 실행·재시도·심층 분석은 꺼져 있습니다. 무료 규칙 검사·저장 결과 보기·mock 흐름은 사용할 수 있습니다. `PP_SERVICE_PAID=1`만으로 유료 실행을 열 수 없습니다. 운영자 연동에도 저장된 동의와 공통 월 장부 예약이 필요하며, 현재 웹 화면은 그 동의 경로를 제공하지 않습니다. 유료 검토는 MCP의 견적 → 동의 → `plan_id` 경로를 이용하세요.
+
+연구 명령 `python -m pp run`은 `--estimate-only`로 견적을 저장한 뒤 같은 조건에 `--plan-id <견적 번호>`를 주어야 유료 실행합니다. 실행 전체 상한을 먼저 예약하고 호출마다 바이트 기준 입력 상한·출력 한도를 검사합니다. 기본 예약 상한은 $6.25(10,000원)이며 월 50,000원과 같은 장부를 씁니다. 사용한 유료 계획과 실행 폴더는 재사용하지 않습니다. 유료 `compare`·`series`는 v1에서 꺼져 있습니다. 기존 `pp run` 미리 묻기의 기본 실행 상한 $10(16,000원)은 별도이며 같은 월 상한에 셉니다.
+
+모든 배포 경로에서 EXAONE·임의 호환 서버는 거절하며, 로컬 판단은 loopback의 `tev1:4b`만 예외입니다. 기존 Jev 응답 캐시는 유료 실행에서 재사용하지 않습니다. 문안과 합성 프로필의 개인정보는 공통 제공자 경계에서 가리고, 이름 대응표는 전송하거나 저장하지 않습니다. 자동 가리기는 완전하지 않으므로 공개·가상 자료만 입력하세요.

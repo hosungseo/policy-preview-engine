@@ -1,6 +1,6 @@
 """Field verification log (현장 확인 회수 기록) schema, I/O, PII guard, and hit/miss reconciliation.
 
-Closes the Sim-to-Real loop (gemini.md #1/#8):
+Closes the Sim-to-Real loop :
   - Records what policy officers actually heard in the field (CSV or JSON).
   - Blocks personal identifiers (RRN / mobile phone numbers) from entering logs.
   - Compares field findings against predicted groups and blockers (from visit.view(), plan.json,

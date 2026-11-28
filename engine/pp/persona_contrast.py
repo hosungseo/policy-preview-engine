@@ -1,4 +1,4 @@
-"""Optional 3-arm persona net-effect comparison (gemini.md #1/#5, grok.md #5).
+"""Optional 3-arm persona net-effect comparison .
 
 Asks the exact same policy + question + options in three modes:
   (a) no_persona        -- Vanilla baseline with no persona profile at all.
@@ -181,7 +181,7 @@ def evaluate_expansion_decision(
     issue_comparison: dict,
     diagnostic_warnings: list[dict],
 ) -> dict:
-    """Apply the '새로 고칠 문제가 늘었을 때만 확대' rule (grok.md #5, gemini.md #5)."""
+    """Apply the '새로 고칠 문제가 늘었을 때만 확대' rule ."""
     lift_clears_noise = persona_lift_vs_no_persona_pp > noise_floor_pp
     differs_from_manual = persona_lift_vs_manual_pp > noise_floor_pp
     issues_provided = bool(issue_comparison.get("provided"))

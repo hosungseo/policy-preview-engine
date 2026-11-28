@@ -14,7 +14,7 @@ Upstage는 할인·Contributor·캐시·Batch 요금을 예약에 쓰지 않습�
 
 | 역할·공급사 | wire | 가격(백만 토큰, 입력/출력) | 상태 |
 |---|---|---|---|
-| Anthropic 문장 | Messages, disabled thinking, low effort | $0.10/$0.50, 100k 초과 $0.50/$2.50 | 기존 실측, 구조화 출력 변경은 후속 실측 필요 |
+| Anthropic 문장 | Messages, disabled thinking, low effort | $0.10/$0.50, 100k 초과 $0.50/$2.50 | 기존 실측, 이유·검토 구조화 출력 연결 시험 통과(2026-11-28) |
 | OpenAI 문장 | Chat Completions, reasoning_effort=none | $0.10/$0.50 | 실측 전(검증 안 됨) |
 | Google 문장 | generateContent, thinkingLevel=MINIMAL | $0.30/$2.50 | 실측 전(검증 안 됨), 생각 토큰 포함 |
 | Upstage 문장 | Chat Completions, reasoning_effort=none | 예약 $0.10/$0.40 | global 문장 실측 전; KR Closed Beta, 현재 키 미승인 |
@@ -36,9 +36,9 @@ Upstage는 할인·Contributor·캐시·Batch 요금을 예약에 쓰지 않습�
 
 ## 2026-11-28 연결 시험 결과
 
-Anthropic Haiku 5.5의 thinking disabled/low + 정형 이유 JSON은 `end_turn`으로 끝나 로컬 검사를 통과했습니다(입력 1,860·출력 227토큰). 이어진 검토 호출에서는 사용할 수 있는 응답을 받지 못했습니다. Upstage 한국 원점 `kr.api.upstage.ai`의 Solar Mini 4 첫 이유 호출도 응답·usage를 얻지 못해 멈췄습니다. 추가 승인된 Solar Decide KR의 첫 3문항 판단 호출은 HTTP 404로 실패했습니다. 2026-11-28 본문 없는 후속 경로 확인에서 한국 원점은 System One 판단 경로를 제공하지 않고, global 원점에만 해당 경로가 존재하는 것으로 확인했습니다. 한국 리전 Solar Decide·Flash는 사용 가능 목록에 올리지 않습니다. global 사용은 해외 처리이므로 별도 결정 전에는 호출하지 않습니다. beta 동의 403은 관측하지 않았고 Flash는 호출하지 않았습니다. 재시도나 global 우회는 없었습니다.
+Anthropic Haiku 5.5의 thinking disabled/low + 정형 이유 JSON은 `end_turn`으로 끝나 로컬 검사를 통과했습니다(입력 1,860·출력 227토큰). 이어진 검토 호출에서는 사용할 수 있는 응답을 받지 못했습니다. Upstage 한국 원점 `kr.api.upstage.ai`의 Solar Mini 4 첫 이유 호출도 응답·usage를 얻지 못해 멈췄습니다. 추가 승인된 Solar Decide KR의 첫 3문항 판단 호출은 HTTP 404로 실패했습니다. 2026-11-28 본문 없는 후속 경로 확인에서 한국 원점은 System One 판단 경로를 제공하지 않고, global 원점에만 해당 경로가 존재하는 것으로 확인했습니다. 한국 리전 Solar Decide·Flash는 사용 가능 목록에 올리지 않습니다. 당시에는 global을 호출하지 않았습니다. 이후 같은 날짜의 추가 승인으로 global Solar Decide의 연결을 확인했으며 현재 기본값은 해외 전송으로 표시합니다. beta 동의 403은 관측하지 않았고 Flash는 호출하지 않았습니다. 재시도나 global 우회는 없었습니다.
 
-모델 전체의 새 계약을 probe-verified로 올릴 근거가 부족해 `check_setup`과 레지스트리의 미검증 상태를 유지합니다. OpenAI·Google은 실측 전, native Decisions는 pending 그대로입니다. 이 시험의 알려진 비용은 $0.0002995이며, 실패한 호출의 사용량 미상 예약을 합친 장부 계산액은 $0.0025880입니다. 실패를 0원으로 정산하지 않았습니다. 응답을 받지 못한 원인은 이번 기록만으로 특정할 수 없고, 추가 유료 시도에는 별도 승인이 필요합니다.
+이 최초 시험만으로는 모델 전체의 새 계약을 probe-verified로 올릴 근거가 부족해 `check_setup`과 레지스트리의 미검증 상태를 유지합니다. OpenAI·Google은 실측 전, native Decisions는 pending 그대로입니다. 이 시험의 알려진 비용은 $0.0002995이며, 실패한 호출의 사용량 미상 예약을 합친 장부 계산액은 $0.0025880입니다. 실패를 0원으로 정산하지 않았습니다. 응답을 받지 못한 원인은 이번 기록만으로 특정할 수 없고, 추가 유료 시도에는 별도 승인이 필요합니다.
 
 ## 2026-11-28 추가 승인 후 상태
 

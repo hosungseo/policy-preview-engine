@@ -15,7 +15,7 @@
 | 검토했으나 v1에서 제외 | 이유·후속 조건 |
 |---|---|
 | Naver CLOVA Studio / HyperCLOVA X / `HCX-DASH-002` | **설계 결정 2026-11-28**. 활성 레지스트리·선택 메뉴·키 설정·시험 조합·README·마케팅에 넣지 않는다. 이 제외 기록만 남긴다. 재도입은 새 설계 결정과 조사표의 요금 단위·학습 이용·처리 보장·logprobs 등 미확인 항목 해소 뒤 별도 설계한다. |
-| LG EXAONE `k-exaone_v2.5`, `api.exaone.ai` | 조사표 §4: 비상업 전용, 제3자가 호출하는 제품 연동 금지, 입력·결과 학습 이용(거부 전), 키 30일, thinking 기본 max이며 off 미문서화. 기존 실험용 분기가 있어도 v1 공개 선택지에 노출하지 않는다(`engine/pp/llm.py:140`). 상용 계약·추론 최소화·처리 위치를 새로 검증해야 한다. |
+| LG EXAONE `k-exaone_v2.5`, `api.exaone.ai` | 조사표 §4: 비상업 전용, 제3자가 호출하는 제품 연동 금지, 입력·결과 학습 이용(거부 전), 키 30일, thinking 기본 max이며 off 미문서화. v1 배포물의 호출 분기를 삭제하고 설정 단계에서 거절한다. 상용 계약·추론 최소화·처리 위치를 새로 검증해야 한다. |
 | KT Mi:dm, SKT A.X, Kakao Kanana | 공식 일반 상용 API 요금과 국내 처리 확인 부족. 해외 중개(OpenRouter)를 국내 처리로 표시하지 않는다. 후속 연구 후보로만 남긴다. |
 | 중국 계열 공급사·모델, 범용 중개, `-contributor` 모델 | 확정된 중국 계열 제외 및 학습 비동의 원칙. 회사·모델·실제 제공 원점을 모두 긍정 허용 목록으로 통제한다. 가격이 싸다는 이유로 자동 추가하지 않는다. |
 
@@ -38,7 +38,7 @@
 | `engine/pp/law_check.py:49` (`estimate`) · `engine/pp/law_check.py:566` (`policy`) | 법령 최대 입력과 세 번 재시도 여유의 큰 값 예약 |
 | `engine/pp/provider_http.py:13` (`validate_url`) · `engine/pp/provider_http.py:47` (`connect_socket`) · `engine/pp/provider_http.py:98` (`send`) | 정확한 원점, 검증 IP 연결·TLS 호스트 유지, redirect·proxy 금지 |
 
-`ppservice`의 운영자 예산은 이 작업 범위 밖이다. 엔진 심층 경로가 같은 새 어댑터를 호출하면 해당 가격/원점 정책은 적용하되 월 장부의 기존 deep 정산 의미를 보존한다(`engine/pp/monthly.py:384`, `docs/design/egm-review-loop.md:1385`).
+최종 출시 결정(2026-11-28): 배포되는 모든 경로에 같은 공급사·마스킹·동의·사전 예약 경계를 적용하거나 유료 실행을 끈다. `ppservice` 유료 경로는 기본 비활성이고 운영자 플래그만으로 재활성화되지 않는다. 심층 `pipeline.Run`은 저장 견적의 `plan_id`와 공통 월 장부 사전 예약을 요구한다. 유료 compare·series는 v1에서 비활성이다.
 
 ## 3. 단일 레지스트리와 요청 계약
 
@@ -153,7 +153,7 @@ Google의 minimal은 “추론을 완전히 없앰”이라는 뜻이 아니다.
 | `PP_JEV_URL`, `PP_JEV_API_KEY` | 기존 local 예외 | §8.2 검증 통과 때만; 다른 공급사 키 fallback 금지 |
 | `PP_LLM_PROVIDER=mock` | 기존 체험 진입 | 새 선택 변수·유효한 키보다 항상 우선, 두 역할 모두 mock |
 
-마이그레이션은 한 resolver에서 한다. 새 변수 미설정 시 기존 `PP_JEV_PROVIDER=api`→typesafe, `upstage`→upstage, 기존 local URL+모델→local, `PP_JEV_MODEL`→판단 모델 alias로 읽는다. 새 변수와 기존 변수가 함께 있고 정규화 결과가 다르면 `provider_config_conflict`로 거절한다. 기존 `PP_LLM_PROVIDER=openai`가 임의 호환 서버를 뜻했던 경우 공식 OpenAI로 자동 해석하지 않는다. `PP_LLM_BASE_URL`·`PP_LLM_API_KEY`·`UPSTAGE_BASE_URL`은 공개 v1 유료 경로에서 임의 URL로 쓰지 못한다. 기존 Upstage base가 정확히 표의 두 `/v1` 상수 중 하나면 region으로 정규화할 수 있고 충돌하면 거절, 다른 주소는 `unsupported_endpoint`다. CLI/EXAONE의 구식 분기도 새 단계에 우회 진입하지 못한다. 기존 운영자 실험 경로의 변경은 별도 명시 작업으로 다룬다.
+마이그레이션은 한 resolver에서 한다. 새 변수 미설정 시 기존 `PP_JEV_PROVIDER=api`→typesafe, `upstage`→upstage, 기존 local URL+모델→local, `PP_JEV_MODEL`→판단 모델 alias로 읽는다. 새 변수와 기존 변수가 함께 있고 정규화 결과가 다르면 `provider_config_conflict`로 거절한다. 기존 `PP_LLM_PROVIDER=openai`가 임의 호환 서버를 뜻했던 경우 공식 OpenAI로 자동 해석하지 않는다. `PP_LLM_BASE_URL`·`PP_LLM_API_KEY`·`UPSTAGE_BASE_URL`은 공개 v1 유료 경로에서 임의 URL로 쓰지 못한다. 기존 Upstage base가 정확히 표의 두 `/v1` 상수 중 하나면 region으로 정규화할 수 있고 충돌하면 거절, 다른 주소는 `unsupported_endpoint`다. CLI/EXAONE의 구식 분기도 새 단계에 우회 진입하지 못한다. 이 제한은 기존 운영자·연구 경로에도 적용한다.
 
 Credentials는 기존 positional `(anthropic, typesafe)` 호환을 유지한 채 openai/gemini/upstage를 `repr=False`로 추가하거나 immutable private mapping을 둔다. `Credentials.require(role, resolved)`는 선택된 key만 검사한다. request-local 자격증명은 해당 공급사에만 우선하며, 요청 키를 주었는데 비었다고 다른 공급사·디스크 키로 돌아가지 않는다. env 읽기는 요청 시작에 한 번, 저장/예외/로그/계획에는 원문 키를 넣지 않는다. 공급사 선택이 달라져도 `jev.use_key`가 TypeSafe로 강제하는 현행 부작용을 새 decision 문맥에서는 제거한다(`engine/pp/jev.py:161`).
 
@@ -186,7 +186,7 @@ export PP_UPSTAGE_REGION=kr
 | TypeSafe | “판단 모델 Jev 키가 없습니다. TYPESAFE_API_KEY를 연결하거나 판단 사용 안 함으로 새 견적하세요.” / “TypeSafe 인증에 실패했습니다. Jev API 키와 계정 상태를 확인하세요.” | 계정·모델 권한 확인 |
 | local | 선택적 로컬 인증 실패 시 “로컬 tev1의 PP_JEV_API_KEY와 서버 설정을 확인하세요.” | 외부 제공자 키 안내를 하지 않음 |
 
-Solar의 **403 + 허용된 `model_opt_in_required`**: “Solar Decide 베타 약관 동의가 필요합니다. Upstage **조직 소유자**가 콘솔의 model-access에서 베타 약관에 동의한 뒤 같은 한국 리전으로 새 견적하세요. 무료 예시·고치기·취지 확인은 계속 사용할 수 있습니다.” 고정 안내 목적지 문자열은 `https://console.upstage.ai/model-access`다. 조사표 일정은 **2026-12-23부터**이며 작성일보다 미래다. 그 전에 같은 오류를 받더라도 동일 안내를 쓰고, 모든 403을 beta 미동의라고 단정하지 않는다. 기존 분기와 연결한다(`engine/pp/jev.py:370`, `engine/pp/net.py:20`). 401/403/400과 예산 초과는 자동 재시도하지 않는다. 429/5xx/timeout은 사전에 예약한 재시도만 허용한다.
+Solar의 **403 + 허용된 `model_opt_in_required`**: “Solar Decide 베타 약관 동의가 필요합니다. Upstage **조직 소유자**가 콘솔의 model-access에서 베타 약관에 동의한 뒤 같은 설정으로 새 견적하세요. 무료 예시·고치기·취지 확인은 계속 사용할 수 있습니다.” 고정 안내 목적지 문자열은 `https://console.upstage.ai/model-access`다. 조사표 일정은 **2026-12-23부터**이며 작성일보다 미래다. 그 전에 같은 오류를 받더라도 동일 안내를 쓰고, 모든 403을 beta 미동의라고 단정하지 않는다. 기존 분기와 연결한다(`engine/pp/jev.py:370`, `engine/pp/net.py:20`). 401/403/400과 예산 초과는 자동 재시도하지 않는다. 429/5xx/timeout은 사전에 예약한 재시도만 허용한다.
 
 ### 5.4 README·제품 문구
 
@@ -334,7 +334,7 @@ mock e2e를 두 종류로 나눈다. (a) **무료 체험**: 실제 키를 닮은
 
 Upstage 구체 절차:
 
-1. 무료 조회 증거(조정자 제공, 2026-11-28): global `/v1/models`는 solar-mini-4(및 dated), solar-decide, solar-decide-flash, **solar-jev** 등을 반환했다. KR `/v1/models`는 200이지만 목록은 비었다. **KR 지원 판정을 `/models` 응답에 의존하지 않는다.** 빈 목록 때문에 global로 우회하지 않는다.
+1. 무료 조회 증거(무료 모델 목록 조회 확인, 2026-11-28): global `/v1/models`는 solar-mini-4(및 dated), solar-decide, solar-decide-flash, **solar-jev** 등을 반환했다. KR `/v1/models`는 200이지만 목록은 비었다. **KR 지원 판정을 `/models` 응답에 의존하지 않는다.** 빈 목록 때문에 global로 우회하지 않는다.
 2. 견적 카드에 원점 `kr.api.upstage.ai`, 모델·문장 4회/판단 4회, 구현 견적 최대 $0.0069/12원(장부 설정 1600), retries=0을 먼저 제시한다. 실제 bound/계약 cap이 다르면 이 견적은 무효이며 다시 계산한다.
 3. Mini 4 네 요청은 짧은 이유 JSON(1024 cap), 검토 한 관점(3000), 법령 주장 추출(2000), 주어진 짧은 법령 원문에 대한 해석 JSON(1000)으로 나눈다. 위 표는 모든 요청을 3000으로 잡은 더 큰 예약값이다. max_tokens 미지정 호출은 금지한다.
 4. Decide는 가상 인물 한 명의 base/control/reversed 세 문항을 **하나의 body**에 넣어 3회(정상 계약·반복·순서) 확인한다. Flash는 같은 3문항 body 1회로 한국 리전 접근을 별도 확인한다. 온전한 벡터·모름 처리·usage·목적지·오류 축소를 검사한다. beta consent 403이면 멈추고 §5.3 안내를 보여 주며 global 재시도하지 않는다.
