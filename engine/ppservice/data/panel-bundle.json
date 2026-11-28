@@ -1,0 +1,123 @@
+{
+  "schema": "pp.panel-bundle/1",
+  "people": 20000,
+  "files": {
+    "panel": {
+      "path": "panel-20k.jsonl.gz",
+      "sha256": "54bebf2a10f1f398f4d7ba7e0e42b7763650d73aa063f020ace8e823e6334c55",
+      "people": 20000,
+      "source_repo": "nvidia/Nemotron-Personas-Korea",
+      "source_revision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+      "revision_status": "verified_saved_panel",
+      "panel_version": "4b5aa1c42bfd",
+      "attribution": {
+        "schema": "pp-attribution-v1",
+        "notice": "합성 인물: NVIDIA, Nemotron-Personas-Korea (https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), 원본 revision ada0f5b. 이 프로젝트가 가공했습니다. 100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색). 인물 서술을 줄이고 속성 줄과 함께 프로필 문장으로 다시 엮었습니다. 실존 인물이 아닙니다. 파일별 출처: https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md",
+        "sources": [
+          {
+            "role": "synthetic_personas",
+            "provider": "NVIDIA",
+            "name": "Nemotron-Personas-Korea",
+            "repo": "nvidia/Nemotron-Personas-Korea",
+            "url": "https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea",
+            "license": "CC BY 4.0",
+            "license_url": "https://creativecommons.org/licenses/by/4.0/",
+            "source_revision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+            "revision_status": "verified_saved_panel",
+            "revision_evidence": "https://github.com/hosungseo/policy-preview-engine/blob/main/docs/provenance/nemotron-source-revision.md",
+            "modified": true,
+            "changes": [
+              "100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색).",
+              "인물 서술을 줄이고 속성 줄과 함께 프로필 문장으로 다시 엮었습니다."
+            ],
+            "synthetic": true,
+            "note": "공공 통계 분포로 만든 합성 인물이며 실존 인물이 아닙니다."
+          }
+        ],
+        "details": "https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md"
+      }
+    },
+    "context": {
+      "path": "persona-context/life-context-v2.jsonl.gz",
+      "sha256": "e5b3dbd0c357ae111c42dae0643bf8fd8612062e6cee915700ef2045c1deb6ee",
+      "people": 20000,
+      "source_repo": "nvidia/Nemotron-Personas-Korea",
+      "source_revision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+      "revision_status": "verified_saved_panel",
+      "panel_version": "4b5aa1c42bfd",
+      "attribution": {
+        "schema": "pp-attribution-v1",
+        "notice": "합성 인물: NVIDIA, Nemotron-Personas-Korea (https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), 원본 revision ada0f5b. 이 프로젝트가 가공했습니다. 100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색). 공공 통계로 배정한 생활 여건(가정)을 덧붙였습니다. 원본에 없는 값이며 그 사람의 사실이 아닙니다. 실존 인물이 아닙니다. 공공 통계: 2020 인구주택총조사(점유형태), 2024 주거실태조사, 2024 주택소유통계, 2025 가계금융복지조사, 2025 가계금융복지조사(순자산 5분위), 2025 기초생활보장 수급자, 2025 등록장애인, 2025 국민연금 노령연금 수급자, 2024 연금통계, 2020 인구주택총조사(종사상지위·통근), 경제활동인구조사 근로형태별 부가조사(비정규직·고용보험), 지역별고용조사(맞벌이), 2023 근로환경조사(밤·교대 근무·근무시간·가족 돌봄·플랫폼)·2025 고용형태별 근로실태조사(노조·퇴직연금), 2025 지역사회건강조사, 2024 국민건강영양조사, 2024 국민건강영양조사(아침 결식), 2025 사회통합실태조사(외로움)·2023 근로환경조사(수면), 2023 노인실태조사, 2023 노인실태조사(노인일자리), 2025 스마트폰 과의존 실태조사, 2025 디지털정보격차 실태조사, 2025 디지털 역량 조사(키오스크), 2025 국민독서실태조사, 2025 문화향수실태조사, 2025 해외여행 경험률, 2025 반려동물 양육 실태조사, 2015 인구주택총조사(종교), 2025 사회통합실태조사, 2025 국민여가활동조사(자원봉사), 2023 한국의료패널, 2024 청년 삶 실태조사, 2024 운전면허 소지자(경찰청)·주민등록인구 — 각 작성기관, 출처 표기 조건. 파일별 출처: https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md",
+        "sources": [
+          {
+            "role": "synthetic_personas",
+            "provider": "NVIDIA",
+            "name": "Nemotron-Personas-Korea",
+            "repo": "nvidia/Nemotron-Personas-Korea",
+            "url": "https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea",
+            "license": "CC BY 4.0",
+            "license_url": "https://creativecommons.org/licenses/by/4.0/",
+            "source_revision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+            "revision_status": "verified_saved_panel",
+            "revision_evidence": "https://github.com/hosungseo/policy-preview-engine/blob/main/docs/provenance/nemotron-source-revision.md",
+            "modified": true,
+            "changes": [
+              "100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색).",
+              "공공 통계로 배정한 생활 여건(가정)을 덧붙였습니다. 원본에 없는 값이며 그 사람의 사실이 아닙니다."
+            ],
+            "synthetic": true,
+            "note": "공공 통계 분포로 만든 합성 인물이며 실존 인물이 아닙니다."
+          },
+          {
+            "role": "public_statistics",
+            "provider": "각 통계 작성기관(통계청·국가데이터처 등)",
+            "name": "공공 통계(KOSIS 국가통계포털 등)",
+            "items": [
+              "2020 인구주택총조사(점유형태)",
+              "2024 주거실태조사",
+              "2024 주택소유통계",
+              "2025 가계금융복지조사",
+              "2025 가계금융복지조사(순자산 5분위)",
+              "2025 기초생활보장 수급자",
+              "2025 등록장애인",
+              "2025 국민연금 노령연금 수급자",
+              "2024 연금통계",
+              "2020 인구주택총조사(종사상지위·통근)",
+              "경제활동인구조사 근로형태별 부가조사(비정규직·고용보험)",
+              "지역별고용조사(맞벌이)",
+              "2023 근로환경조사(밤·교대 근무·근무시간·가족 돌봄·플랫폼)·2025 고용형태별 근로실태조사(노조·퇴직연금)",
+              "2025 지역사회건강조사",
+              "2024 국민건강영양조사",
+              "2024 국민건강영양조사(아침 결식)",
+              "2025 사회통합실태조사(외로움)·2023 근로환경조사(수면)",
+              "2023 노인실태조사",
+              "2023 노인실태조사(노인일자리)",
+              "2025 스마트폰 과의존 실태조사",
+              "2025 디지털정보격차 실태조사",
+              "2025 디지털 역량 조사(키오스크)",
+              "2025 국민독서실태조사",
+              "2025 문화향수실태조사",
+              "2025 해외여행 경험률",
+              "2025 반려동물 양육 실태조사",
+              "2015 인구주택총조사(종교)",
+              "2025 사회통합실태조사",
+              "2025 국민여가활동조사(자원봉사)",
+              "2023 한국의료패널",
+              "2024 청년 삶 실태조사",
+              "2024 운전면허 소지자(경찰청)·주민등록인구"
+            ],
+            "url": "https://kosis.kr",
+            "license": "출처 표기(각 작성기관의 이용 조건)",
+            "license_url": null,
+            "modified": true,
+            "changes": [
+              "공표된 표의 분포로 합성 인물에게 값을 확률 배정하거나 비교 기준으로 썼습니다. 개인의 실제 값이 아닙니다."
+            ],
+            "details": "https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md"
+          }
+        ],
+        "details": "https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md"
+      }
+    }
+  }
+}

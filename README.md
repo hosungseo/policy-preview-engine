@@ -139,8 +139,10 @@ source .venv/bin/activate
 pip install -r engine/requirements-mcp.txt -e .
 ```
 
-패널 원본은 배포 파일에 포함하지 않습니다. 아래 **4-3. 패널 만들기**에 따라 공개 NVIDIA 자료에서
-`engine/ppservice/data/panel-20k.jsonl.gz`를 만들거나 기존 DB를 `PP_PERSONA_DB`로 지정하세요.
+합성 인물 **2만 명의 압축 패널과 생활 여건 가정(합계 약 10.31 MB)**이 설치에 포함됩니다.
+첫 사용 때 영구 사용자 자료 폴더에 준비하므로 추가 다운로드·변환 명령 없이 쓸 수 있습니다.
+파일 해시와 NVIDIA 원본 revision을 고정했습니다. 생활 여건은 KOSIS 등 공공 통계로 배정한 가정이며 개인의 실제 사실이 아닙니다.
+더 큰 원본 DB를 직접 준비하는 개발자만 **4-3. 패널 만들기**와 `PP_PERSONA_DB`를 사용하세요.
 기존 공개 엔진의 `PP_DATA_DIR` 캐시를 사용하며, 데이터 출처·CC BY 4.0 조건은 [data/SOURCES.md](data/SOURCES.md)를 따릅니다.
 
 키는 자기 계정의 환경변수로 준비합니다(BYOK). 셸 기록에 키를 직접 적지 않고 입력하세요.
@@ -150,7 +152,10 @@ pip install -r engine/requirements-mcp.txt -e .
 # bash에서 숨김 입력; zsh에서는 read -rs 'ANTHROPIC_API_KEY?Anthropic key: ' 사용
 read -rs ANTHROPIC_API_KEY
 export ANTHROPIC_API_KEY
-# 선택: 같은 방법으로 TYPESAFE_API_KEY를 입력하고 export
+# 기본 판단 Solar Decide 글로벌(해외 전송)
+read -rs UPSTAGE_API_KEY
+export UPSTAGE_API_KEY
+# 선택: TypeSafe Jev(실측 전)를 쓰거나 명료성 점검을 켤 때만 TYPESAFE_API_KEY 연결
 pp estimate policy.md
 pp run policy.md --sample 200 --max-cost-usd 2 --max-calls 1000 --out result.json
 ```
@@ -264,7 +269,7 @@ claude mcp add --transport stdio policy-preview -- "$(pwd)/.venv/bin/pp" mcp
 - Anthropic API 키: Claude 구독과 별도이며 console.anthropic.com에서 만듭니다. 위 BYOK 안내대로 숨김 입력해 환경변수로만 두고,
   그 터미널에서 `claude`를 켭니다. 키를 설정 파일이나 대화, 도구 인자에 적지 마세요. Claude 데스크톱은 터미널의 환경변수를 물려받지 않으므로
   데스크톱에서는 무료 예시·비용 미리 보기까지 쓰고, 유료 실행은 키를 설정한 터미널의 Claude Code나 Codex에서 하세요.
-- 합성 인물 자료(미리 묻기만 필요, 검토받기에는 불필요): 아래 **4-3. 합성 인물 패널 만들기**(약 2GB, 한 번만)를 따릅니다.
+- 합성 인물 자료: 2만 명 압축 패널과 생활 여건 가정이 설치에 포함됩니다. 미리 묻기 첫 사용 때 사용자 자료 폴더에서 자동 준비하며, 검토받기에는 이 자료가 필요하지 않습니다. 추가 다운로드나 변환 명령은 없습니다.
 
 플러그인에서도 키는 서버가 물려받는 환경변수로만 설정합니다. macOS 기본 zsh 예시는 다음과 같습니다(입력한 키는 화면에 보이지 않습니다).
 
@@ -412,7 +417,7 @@ https://kr.object.ncloudstorage.com/policy-preview-demo/index.html
 
 ## 4. 빠른 시작
 
-준비물: Python 3.12, Node.js 24, 약 3GB 디스크(합성 인물 원본 내려받기).
+준비물: 개발 환경은 Python 3.12와 Node.js 24입니다. 기본 2만 명 패널은 설치에 포함됩니다. 원본 100만 명을 직접 다시 만들 때만 약 3GB 여유 공간이 필요합니다.
 
 ### 4-0. 내려받기
 
@@ -444,6 +449,8 @@ Docker의 웹 빌드 단계에도 같은 설정을 적용합니다.
 
 ### 4-3. 합성 인물 패널 만들기
 
+일반 설치에서는 실행할 필요가 없습니다. 기본 2만 명 묶음은 오프라인에서 바로 준비됩니다. 이 절은 원본 100만 명에서 패널을 다시 만드는 개발자용입니다.
+
 ```bash
 cd engine
 ../.venv/bin/python scripts/build_panel_from_nemotron.py
@@ -474,7 +481,7 @@ cd engine
 ../.venv/bin/python -m pytest
 ```
 
-서비스 테스트 일부(`needs_panel` 표시, 21개)는 4-3의 패널 묶음이 있어야 돌아갑니다. 묶음이 없으면 "2만 명 패널 묶음 없음" 사유로 건너뜁니다.
+서비스 테스트의 `needs_panel` 항목은 설치에 포함된 2만 명 묶음을 사용합니다. 배포 자료를 제외한 개발 체크아웃에서 묶음이 없을 때만 건너뜁니다.
 
 ## 5. 문장·판단 모델 따로 선택하기
 

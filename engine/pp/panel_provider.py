@@ -18,7 +18,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from . import config, panel, personas, prompts, provenance, selection
+from . import attribution, config, panel, personas, prompts, provenance, selection
 
 SCHEMA = "pp.panel/1"
 MAX_N = 5000
@@ -238,7 +238,7 @@ class Provider:
         ]
         return {
             "schema": SCHEMA, "synthetic": True, "notice": NOTICE,
-            "source": {**SOURCE, "population": len(self.index.ids)},
+            "source": {**SOURCE, **attribution.recorded(self.db_path), "population": len(self.index.ids)},
             "request": {key: value for key, value in req.items() if key != "policy_text"}
             | {"policy_chars": len(req["policy_text"])},
             "counts": {"requested": req["n"], "returned": len(people), "eligible": available,

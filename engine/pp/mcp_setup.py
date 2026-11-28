@@ -18,8 +18,8 @@ _trial = ContextVar("pp_trial", default=False)
 _panel = ContextVar("pp_trial_panel", default=None)
 GUIDANCE = {
     "estimate_required": ("먼저 비용 견적과 동의가 필요합니다.", "estimate로 비용과 보내는 곳을 확인하고 동의한 뒤 plan_id로 실행하세요."),
-    "missing_model_key": ("실제 실행용 Anthropic API 키가 없습니다.", '유료 실행이 필요할 때 설치 담당자에게 Anthropic 키 연결(ANTHROPIC_API_KEY)을 부탁하세요. Desktop에서는 무료 예시를 계속 보고, 유료 실행은 키를 설정한 터미널의 Claude Code나 Codex에서 하세요. README의 선택 설정을 따르고 키는 대화창이나 Desktop 설정 파일에 적지 마세요.'),
-    "panel_not_ready": ("실제 실행에 필요한 합성 인물 자료가 없습니다.", "python engine/scripts/build_panel_from_nemotron.py로 패널을 준비하세요."),
+    "missing_model_key": ("실제 실행용 Anthropic API 키가 없습니다.", '유료 실행이 필요할 때 설치 담당자에게 기본 문장 Anthropic 키(ANTHROPIC_API_KEY) 연결을 부탁하세요. 기본 판단 Solar Decide 글로벌은 UPSTAGE_API_KEY를 따로 씁니다. TypeSafe Jev는 선택이며 실측 전입니다. Desktop에서는 무료 예시를 계속 보고, 유료 실행은 키를 설정한 터미널의 Claude Code나 Codex에서 하세요. README의 선택 설정을 따르고 키는 대화창이나 Desktop 설정 파일에 적지 마세요.'),
+    "panel_not_ready": ("실제 실행에 필요한 합성 인물 자료가 없습니다.", "설치에 포함된 합성 인물 묶음을 읽지 못했습니다. 설치를 복구하거나 PP_PANEL_BUNDLE 설정과 사용자 자료 폴더의 권한을 설치 담당자에게 확인하세요. 무료 예시는 계속 볼 수 있습니다."),
     "input_rejected": ("입력 문안 또는 형식이 실행 규칙에 맞지 않습니다.", "표시된 낱말이나 입력 항목을 고쳐 다시 비용을 확인하세요."),
     "invalid_region": ("권역값이 맞지 않습니다.", "권역을 " + ", ".join(sorted(set(config.REGION_OF.values()))) + " 중에서 골라 무료 재집계를 다시 요청하세요."),
     "budget_exceeded": ("설정한 비용 또는 호출 한도에 닿아 멈췄습니다.", "합성 프로필 수(sample)를 줄여 새 비용을 확인하세요."),
@@ -76,8 +76,11 @@ def mock_mode() -> bool:
 
 
 def panel_ready() -> bool:
-    path = bundle_db.bundle_path() if personas.source() == "bundle" else config.persona_db()
-    return path.is_file()
+    try:
+        path = bundle_db.bundle_path() if personas.source() == "bundle" else config.persona_db()
+        return path.is_file()
+    except (config.DataMissing,OSError):
+        return False
 
 
 def preflight(credentials, kind="ask") -> None:
@@ -189,6 +192,8 @@ def check_setup() -> dict:
     examples = all(name in mcp_copy.EXAMPLES for name in EXAMPLES)
     if not mock and not key:
         problems.extend(error_payload(SetupError(code)) for code in roles["sentence"]["issues"] if code in GUIDANCE)
+    if not mock:
+        problems.extend(error_payload(SetupError(code)) for code in roles["decision"]["issues"] if code in GUIDANCE)
     if not mock and not panel:
         problems.append(error_payload(SetupError("panel_not_ready")))
     from . import monthly
@@ -211,15 +216,15 @@ def check_setup() -> dict:
                    "message": "검토받기는 합성 인물 자료 없이 선택한 문장 모델 키로 실행합니다. 보내는 곳: " + roles["sentence"].get("destination","설정 확인 필요") + ". 새 공급사는 실측 전(검증 안 됨)입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
         "keys": {"anthropic_present": (not mock and bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())), "typesafe_present": (not mock and bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())),
                  **{name+"_present": (not mock and bool((os.environ.get(env) or "").strip())) for name,env in (("openai","OPENAI_API_KEY"),("google","GEMINI_API_KEY"),("upstage","UPSTAGE_API_KEY"))}},
-        "panel": {"available": panel, "demo_available": True}, "data": {"examples_available": examples},
+        "panel": {"available": panel, "demo_available": True, "message": "합성 인물 2만 명과 생활 여건 가정은 설치에 포함됩니다. 첫 사용 때 사용자 자료 폴더에 준비하며 추가 다운로드는 없습니다."}, "data": {"examples_available": examples},
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
                     "message": "무료 체험은 명료성 API를 호출하지 않습니다." if mock else "TYPESAFE_API_KEY가 있으면 선택적 명료성 점검을 합니다."},
         "free_trial_available": examples,
         "message": '무료 예시는 지금 가능: "무료 예시 보여 줘"라고 말하세요. 유료 설정은 나중: 내 문안으로 실행할 때만 준비하세요.',
-        "paid_setup": {"ready": mock or (key and panel and decision_ready), "message": "검토 → 번호로 고치기(무료) → 취지 확인·사용자 이유로 해제(무료) → 수정안 재검토(새 견적) → 멈춤·저장. 건당·월 상한은 장부에서 확인하세요."},
+        "paid_setup": {"ready": mock or (key and panel and decision_ready), "default_keys": {"sentence": "ANTHROPIC_API_KEY", "decision": "UPSTAGE_API_KEY"}, "key_message": "기본 문장 Claude는 ANTHROPIC_API_KEY, 기본 판단 Solar Decide(글로벌·해외 전송)는 UPSTAGE_API_KEY를 설치 담당자가 연결합니다. TypeSafe Jev는 선택이며 실측 전입니다. 키는 대화창이나 Desktop JSON에 넣지 마세요.", "message": "검토 → 번호로 고치기(무료) → 취지 확인·사용자 이유로 해제(무료) → 수정안 재검토(새 견적) → 멈춤·저장. 건당·월 상한은 장부에서 확인하세요."},
         'next_action': '다음 할 일: "무료 예시 보여 줘"라고 말하세요.' if mock or problems else '다음 할 일: "이 공고문 검토받아 줘"라고 말하면 비용부터 보여 드립니다.',
         "problems": problems})
-    data['summary'] = dict(text='\n'.join(['설정 확인이며 분석 결과가 아닙니다.', data['message'], data['paid_setup']['message'],
+    data['summary'] = dict(text='\n'.join(['설정 확인이며 분석 결과가 아닙니다.', data['message'], data['paid_setup']['message'], data['paid_setup']['key_message'], data['panel']['message'],
         data['review']['message'], ledger.get('notice', '월 장부와 비용 상한은 유료 실행 전에 확인하세요.'),
         data['next_action']]))
     return data

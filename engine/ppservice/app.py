@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, start_workers: bool = True, eva
             removed = jobs.cleanup(db, settings)
             log.info("startup jev=%s n=%s recovered=%s cleanup=%s", settings.jev_provider, settings.n, recovered, removed)
             if not panel.BUNDLE.exists():
-                log.warning("합성 인물 패널 파일(%s)이 없습니다. `cd engine && ../.venv/bin/python scripts/build_panel_from_nemotron.py`를 실행해 패널을 만들어 주세요.", panel.BUNDLE)
+                log.warning("설치에 포함된 합성 인물 묶음을 찾지 못했습니다. 설치 복구와 사용자 자료 폴더의 권한을 확인하세요.")
             if not settings.web_out.is_dir():
                 log.warning("웹 화면 빌드 폴더(%s)가 없습니다. `cd web && npm ci && npm run build`를 실행해 화면을 빌드해 주세요.", settings.web_out)
             if settings.jev_provider in ("api", "upstage") and not jev.available():
@@ -138,12 +138,12 @@ def create_app(settings: Settings | None = None, start_workers: bool = True, eva
     def config():
         try:
             _, version = panel.load()
-        except (FileNotFoundError, pp_config.DataMissing):
+        except (OSError, pp_config.DataMissing):
             raise ApiError(
                 503,
                 "panel_missing",
-                "합성 인물 패널 파일(engine/ppservice/data/panel-20k.jsonl.gz)이 없습니다. "
-                "터미널에서 `cd engine && ../.venv/bin/python scripts/build_panel_from_nemotron.py`를 실행해 패널을 만든 뒤 서버를 다시 시작해 주세요.",
+                "설치에 포함된 합성 인물 묶음을 읽지 못했습니다. "
+                "추가 다운로드 대신 설치 복구와 사용자 자료 폴더의 권한을 설치 담당자에게 확인하세요.",
             )
         try:
             model_profile = profile.current()

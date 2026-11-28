@@ -39,3 +39,5 @@ Claude Desktop은 [README의 설정](../README.md#claude-desktop-설치)으로 G
 ## 역할별 유료 설정
 
 무료 흐름은 키 없이 그대로 쓸 수 있습니다. 내 문안의 유료 실행만 문장·판단 공급사를 따로 선택합니다. 기본은 Claude Haiku 5.5와 글로벌 Solar Decide이며 판단 연결 확인은 2026-11-28 통과했습니다. Anthropic 이유·검토 JSON 연결 시험도 통과했고, 다른 미측정 모델은 실측 전입니다. `check_setup`의 `roles`에서 공급사·모델·고정 보내는 곳·키 이름과 준비 상태를 확인합니다. pending native Decisions는 실행하지 않습니다. 한국 리전은 Closed Beta, 현재 키 미승인으로 사용할 수 없으며, 로컬 프로필은 판단만 로컬인 혼합 구성입니다. [설정 표](../README.md#5-문장판단-모델-따로-선택하기)를 따르고 키를 대화나 Desktop JSON에 넣지 마세요.
+
+기본 합성 인물 2만 명과 생활 여건 가정은 패키지에 포함됩니다. 첫 사용 때 사용자 자료 폴더에 해시를 확인해 준비하므로 별도 다운로드·변환 명령 없이 오프라인에서도 쓸 수 있습니다. 기본 문장은 `ANTHROPIC_API_KEY`, 기본 판단 Solar Decide 글로벌은 `UPSTAGE_API_KEY`를 연결합니다. TypeSafe Jev는 선택이며 실측 전입니다. 키를 대화창이나 Desktop JSON에 넣지 마세요.

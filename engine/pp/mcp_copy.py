@@ -52,7 +52,7 @@ EGM_ERRORS = {
     "law_check_limit": ("근거 대조 횟수 상한에 닿았습니다.", "남은 지적을 저장하세요."),
     "law_mcp_unavailable": ("법령 조회에 연결하지 못했습니다.", "연결 상태를 확인한 뒤 다시 견적을 내세요."),
     "unsupported_provider": ("이 단계에서 허용하지 않는 제공자입니다.", "설치 담당자에게 제공자 설정을 확인하세요."),
-    "decision_model_missing": ("판단 모델 키가 없습니다.", "설치 담당자에게 판단 모델 연결을 부탁하세요."),
+    "decision_model_missing": ("판단 모델 키가 없습니다.", "기본 판단 Solar Decide 글로벌의 `UPSTAGE_API_KEY`를 설치 담당자가 연결하되 대화창·데스크톱 설정에는 적지 마세요(타입세이프 Jev는 선택·실측 전)."),
 }
 
 # The server's first message to the AI: what this is, what people say, what to never do. Three lines.
@@ -131,7 +131,7 @@ TOOLS: dict[str, ToolCopy] = {
     "check_setup": ToolCopy(
         title="준비 상태 확인(무료)",
         description=(
-            "합성 인물 자료와 선택한 문장 모델의 키가 준비됐는지 확인합니다. 돈이 들지 않고 키 값은 돌려주지 않습니다. "
+            "설치에 포함된 합성 인물 자료와 문장·판단 모델 키가 준비됐는지 확인합니다. 기본 문장은 `ANTHROPIC_API_KEY`, 기본 판단 Solar Decide 글로벌은 `UPSTAGE_API_KEY`입니다. 타입세이프 Jev는 선택이며 실측 전입니다. 돈이 들지 않고 키 값은 돌려주지 않습니다. "
             "처음 연결했을 때나 실행이 막혔을 때 부르고, 빠진 것이 있으면 다음 할 일 하나만 알려 주세요."),
     ),
 }
@@ -233,7 +233,7 @@ ERRORS: dict[str, ErrorCopy] = {
         "키 없이도 비용 미리 보기와 무료 예시는 바로 할 수 있습니다."),
     "panel_missing": ErrorCopy(
         "합성 인물 자료가 아직 설치되지 않았습니다.",
-        "설치 담당자에게 설치 안내서의 '패널 만들기'(약 2GB, 한 번만)를 부탁하세요.",
+        "추가 자료 다운로드 대신 설치 복구와 사용자 자료 폴더의 권한을 설치 담당자에게 확인하세요.",
         "자료 없이도 비용 미리 보기와 무료 예시는 할 수 있습니다."),
     "blocked_person": ErrorCopy(
         "문안에 실제 개인을 가리키는 표현이 있어 처리하지 않았습니다.",

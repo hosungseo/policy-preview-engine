@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 BUNDLE = Path(__file__).resolve().parents[1] / "data" / "panel-20k.jsonl.gz"
+_PACKAGED_BUNDLE = BUNDLE
 # Add-on modules: life context drawn from public statistics (engine/scripts/build_life_context.py) on top of the base
 # NVIDIA persona. On by default ("auto": the core bundle plus topical modules whose topic the policy/question mentions);
 # PP_PANEL_ADDONS can force "all", a comma list such as "finance,welfare", or "off". With add-ons the panel version
@@ -53,7 +54,9 @@ def load(path: Path | None = None, addons: tuple[str, ...] | list[str] | str | N
     file's hash when add-ons are attached; it is recorded with every run."""
     from pp import life_context
 
-    path = BUNDLE if path is None else path
+    if path is None:
+        from pp import panel_resources
+        path=panel_resources.ensure("panel") if BUNDLE==_PACKAGED_BUNDLE else BUNDLE
 
     chosen = addons_setting() if addons is None else (() if addons in ("", "off", ()) else life_context.parse_addons(addons))
     with _lock:
@@ -73,7 +76,9 @@ def load(path: Path | None = None, addons: tuple[str, ...] | list[str] | str | N
 def _with_addons(people: list[dict], version: str, chosen: tuple[str, ...]) -> tuple[list[dict], str]:
     from pp import life_context
 
-    raw = gzip.decompress(CONTEXT.read_bytes())
+    from pp import panel_resources
+    path=panel_resources.ensure("context") if CONTEXT==BUNDLE.parent/"persona-context"/"life-context-v2.jsonl.gz" else CONTEXT
+    raw = gzip.decompress(path.read_bytes())
     rows = {r["uuid"]: r for r in (json.loads(x) for x in raw.decode("utf-8").splitlines() if x.strip())}
     missing = [p["uuid"] for p in people if p["uuid"] not in rows]
     if missing:

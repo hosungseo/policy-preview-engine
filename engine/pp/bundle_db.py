@@ -37,7 +37,11 @@ FTS_FILL_SQL = ("INSERT INTO persona_fts(rowid, professional_persona, family_per
 
 
 def bundle_path() -> Path:
-    return Path((os.environ.get("PP_PANEL_BUNDLE") or "").strip() or BUNDLE)
+    override=(os.environ.get("PP_PANEL_BUNDLE") or "").strip()
+    if override:
+        return Path(override)
+    from . import panel_resources
+    return panel_resources.ensure("panel")
 
 
 def _after(line: str, prefix: str) -> str:
@@ -100,6 +104,8 @@ def ensure() -> Path:
                 tmp.unlink(missing_ok=True)
                 build(tmp, source)
                 tmp.replace(dest)
+                from . import attribution,provenance
+                provenance.write_metadata(dest,attribution.recorded(source))
         finally:
             unlock_file(lock)
     return dest

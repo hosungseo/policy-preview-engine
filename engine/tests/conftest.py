@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ppservice.survey.panel import BUNDLE as PANEL_BUNDLE  # noqa: E402
 
-# Tests marked needs_panel read the 20k panel bundle, which is built locally and not kept in git.
-NO_PANEL = "2만 명 패널 묶음 없음: engine/scripts/build_panel_from_nemotron.py로 만드세요"
+# Tests marked needs_panel read the packaged 20k panel; source-only checkouts may omit it.
+NO_PANEL = "배포 합성 인물 묶음 없음: 패키지 자료를 포함한 설치가 필요합니다"
 
 
 def pytest_configure(config):

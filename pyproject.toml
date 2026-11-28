@@ -22,7 +22,7 @@ include = ["pp", "pp.*", "ppservice", "ppservice.*"]
 
 [tool.setuptools.package-data]
 pp = ["data/examples/*.json", "data/prompts/review/*.md", "law_check_pin.json", "provider_contract_pin.json", "data/provider_contracts/*.json"]
-ppservice = ["data/persona-accuracy/*.json", "data/persona-context/*.json"]
+ppservice = ["data/persona-accuracy/*.json", "data/persona-context/*.json", "data/persona-context/life-context-v2.jsonl.gz", "data/panel-20k.jsonl.gz", "data/panel-bundle.json"]
 
 [tool.setuptools]
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]

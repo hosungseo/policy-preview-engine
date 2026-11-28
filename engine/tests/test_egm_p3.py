@@ -38,6 +38,7 @@ def real_fake(tmp_path, monkeypatch):
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path / 'data'))
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_PERSONA_DB', str(tmp_path / 'missing.db'))
+    monkeypatch.setenv('PP_PANEL_BUNDLE', str(tmp_path / 'missing-panel.jsonl.gz'))
     monkeypatch.setenv('PP_PERSONA_SOURCE', 'external')
     def forbidden(*args, **kwargs):
         pytest.fail('external network or panel forbidden')

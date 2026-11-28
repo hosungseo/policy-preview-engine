@@ -76,7 +76,8 @@ def test_missing_panel_returns_503_korean_guidance(tmp_path, monkeypatch):
     assert res.status_code == 503
     err = res.json()["error"]
     assert err["code"] == "panel_missing"
-    assert "build_panel_from_nemotron.py" in err["message"]
+    assert "설치 복구" in err["message"]
+    assert "build_panel_from_nemotron.py" not in err["message"]
 
 
 def test_missing_web_out_returns_503_korean_html_instead_of_404(tmp_path, monkeypatch):
