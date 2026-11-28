@@ -284,6 +284,13 @@ def validate_judge(data):
     for row in split:
         if not isinstance(row, dict) or row.get('code') not in {*LABELS, 'correct_range'}:
             raise ValueError('law_judge_invalid')
+        if not isinstance(row.get('quote'), str) or len(row['quote']) > 12000:
+            raise ValueError('law_judge_invalid')
+        for key in ('from', 'until'):
+            if row.get(key) is not None:
+                if not isinstance(row[key], str):
+                    raise ValueError('law_judge_invalid')
+                date.fromisoformat(row[key])
         result['split'].append({k: row.get(k) for k in ('from', 'until', 'code', 'quote')})
     return result
 
@@ -415,11 +422,23 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
         verdict.update(code='needs_check', basis=[], split=[], suggested_text=[])
     elif crossing:
         verdict['code'] = 'split_by_date'
+        allowed_dates = {period['from'], period['to']}
+        for effective in future:
+            try:
+                allowed_dates.update((effective, (date.fromisoformat(effective) - timedelta(days=1)).isoformat()))
+            except ValueError:
+                continue
+        verdict['split'] = [s for s in verdict['split'] if isinstance(s.get('quote'), str) and s['quote'] and
+                            any(s['quote'] in n['text'] for n in nodes) and
+                            not review_safety.inspect_text(s['quote'], verbatim=True)[1] and
+                            all(s.get(k) is None or s[k] in allowed_dates for k in ('from', 'until'))]
         if not verdict['split']:
             verdict['split'] = [dict(**{'from': n['effective']}, until=None, code='needs_check', quote=n['text']) for n in nodes]
     elif fact['decisive'] == 'correct':
         verdict.update(code='correct', basis=[dict(ref=n['ref'], quote=n['text']) for n in nodes])
         judged = 'machine'
+    if not crossing:
+        verdict['split'] = []
     if period and period.get('action') in {'접수', '신청', '기타', None} and not crossing:
         verdict['code'] = 'needs_check'
     basis = _verified_basis(client, verdict['basis'], nodes)
