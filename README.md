@@ -299,8 +299,8 @@ echo
 ### 결과에 함께 남는 실행 기록
 
 견적·동의 화면과 CLI 실행 전 미리보기의 `recipients`에는 단계별 제공자·보내는 자료·위치를 남깁니다.
-Anthropic은 **해외 서버 전송(Anthropic, 미국)**, Upstage는 확인된 한국 리전일 때만 **국내(Upstage)**,
-TypeSafe·Upstage 글로벌·임의 주소는 **서버 위치 확인 필요**입니다. 선택적 명료성 점검은 TypeSafe로 보냅니다.
+Anthropic은 **해외 서버 전송(Anthropic, 미국)**, Upstage 글로벌은 **해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)**,
+TypeSafe·임의 주소는 **서버 위치 확인 필요**입니다. Upstage KR은 Closed Beta이며 현재 키는 미승인이라 사용할 수 없습니다(2026-11-28). 선택적 명료성 점검은 TypeSafe로 보냅니다.
 `.local`·사설 이름·`.kr`·`kr.` 같은 주소 모양으로 국내나 내부 처리를 단정하지 않습니다.
 모델·점검 요청은 리디렉션을 따라가지 않습니다. 주소가 바뀌면 설치 담당자가 제공자 설정을 확인하세요.
 
@@ -478,19 +478,19 @@ cd engine
 
 ## 5. 문장·판단 모델 따로 선택하기
 
-공급사별 키로 문장 모델과 판단 모델을 따로 고를 수 있습니다. 기본값은 **Claude Haiku 5.5와 Jev**입니다.
+공급사별 키로 문장 모델과 판단 모델을 따로 고를 수 있습니다. 기본값은 **Claude Haiku 5.5와 Solar Decide(글로벌 주소)**입니다.
 새 공급사는 **실측 전(검증 안 됨)**입니다. 키가 있다는 사실을 연결 성공이나 품질 검증으로 표시하지 않습니다.
-Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로 표시합니다. 아직 “국내 처리 사용 가능”을 보증하지 않습니다.
-2026-11-28 소액 연결 시험은 Anthropic 이유 JSON만 통과했고 검토 호출 및 Upstage KR 첫 문장 호출은 실패했습니다. Solar Decide KR의 별도 첫 판단 호출은 HTTP 404로 실패했고, 후속 경로 확인에서 한국 리전은 이 판단 경로를 제공하지 않는 것으로 확인했습니다. beta 동의 403은 아니었습니다. 재시도·글로벌 우회 없이 멈췄으며 Flash는 호출하지 않았습니다. 키 존재를 성공으로 표시하지 않고 기존 미검증 상태를 유지합니다.
+**기본 판단 모델은 국내 기업 업스테이지의 Solar Decide**이며 글로벌 주소로 해외 전송합니다. 한국 리전은 Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)로 사용 불가입니다.
+2026-11-28 글로벌 Solar Decide의 3문항 연결·응답 형식 시험이 통과했습니다. Anthropic 이유 JSON은 통과했지만 검토 schema 호출은 HTTP 400으로 미완료입니다. 한국 리전의 문장·판단 요청은 경로 오류로 실패했고 글로벌로 우회하지 않았습니다. 무료 예시는 **2026-09-23 Jev로 미리 실행한 보관 결과**이며 바꾸거나 재실행하지 않았습니다.
 
 | 역할 | 선택 값 | 모델 | 키 | 상태 |
 |---|---|---|---|---|
-| 문장 | `anthropic` (기본) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | 2026-11-28 이유 JSON 통과, 검토 호출 실패: 새 계약 검증 미완료 |
+| 문장 | `anthropic` (기본) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` | 2026-11-28 이유 JSON 통과, 검토 HTTP 400: 새 계약 검증 미완료 |
 | 문장 | `openai` | `gpt-6-luna` | `OPENAI_API_KEY` | 실측 전(검증 안 됨) |
 | 문장 | `google` | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` | 실측 전(검증 안 됨) |
-| 문장 | `upstage` | `solar-mini-4` (고정판 `solar-mini-4-260922` 선택 가능) | `UPSTAGE_API_KEY` | 2026-11-28 KR 첫 문장 호출 실패; global·고정판은 실측 전 |
-| 판단 | `typesafe` (기본) | `jev-latest` | `TYPESAFE_API_KEY` | 기존 계약, 키 유효성은 실행 전 알 수 없음 |
-| 판단 | `upstage` | `solar-decide` / `solar-decide-flash` | `UPSTAGE_API_KEY` | 2026-11-28 KR 판단 경로 미제공 확인; global 모델 호출은 실측 전 |
+| 문장 | `upstage` | `solar-mini-4` (고정판 `solar-mini-4-260922` 선택 가능) | `UPSTAGE_API_KEY` | KR: 현재 키 미승인으로 사용 불가; global·고정판 문장은 실측 전 |
+| 판단 | `typesafe` (선택) | `jev-latest` | `TYPESAFE_API_KEY` | 실측 전(이번 키로 호출하지 않음) |
+| 판단 | `upstage` (기본) | `solar-decide` / `solar-decide-flash` | `UPSTAGE_API_KEY` | 글로벌 solar-decide: probe-verified 2026-11-28; Flash는 실측 전, KR은 사용 불가 |
 | 판단 | `local` | `tev1:4b` | 선택 `PP_JEV_API_KEY` | loopback 설치 담당자 확인 |
 | 판단 | `none` | 사용 안 함 | 없음 | 문장 소표본 대체를 견적에 표시 |
 | 판단 | `openai` / `google` | OpenAI Decisions / `gemini-decision-1` | 해당 공급사 키 | **pending, 유료 선택 불가**. 공식 요청·응답 예제 고정 필요 |
@@ -501,14 +501,18 @@ Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로
 임의 OpenAI 호환 주소·CLI 구독 인증으로 공개 유료 실행을 우회할 수 없습니다. 학습 동의형 `-contributor` 모델도 선택할 수 없습니다.
 
 - **보내는 곳**: Anthropic은 미국, OpenAI·Google은 해외, TypeSafe는 서버 위치 확인 필요입니다.
-- **Upstage 리전**: 기본 `PP_UPSTAGE_REGION=global`은 서버 위치 확인 필요입니다. `kr`은 고정 한국 주소를 선택하지만 2026-11-28 첫 문장 호출이 실패해 연결 검증을 마치지 못했습니다. KR 실패를 글로벌 주소로 바꾸지 않습니다.
+- **Upstage 리전**: 기본 `global`의 보내는 곳은 해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)입니다. `kr`은 현재 키로 사용할 수 없으며 준비 확인과 실행에서 거절합니다. 주소 철자나 회사 국적으로 처리 위치를 단정하지 않습니다.
 - **Google 정책**: `PP_GOOGLE_BILLING_TIER=paid`는 사용자의 유료 프로젝트 확인일 뿐 엔진의 계정 보증이 아닙니다. 무료 등급은 학습·사람 검토 정책이 다릅니다.
 - **선택 명료성**: `TYPESAFE_API_KEY`가 있으면 별도 TypeSafe 단계가 추가됩니다. Upstage 두 역할을 골라도 이 단계가 켜지면 Upstage에만 보내는 구성이 아닙니다.
 - **로컬 판단**: `PP_JEV_URL=http://127.0.0.1:11434/v1/systemone`과 `PP_DECISION_MODEL=tev1:4b`를 사용합니다. loopback만 허용하고 그 서버에는 `PP_JEV_API_KEY`만 보냅니다. 로컬 판단을 골라도 문장 단계는 선택한 외부 공급사에 전송될 수 있습니다.
 - **Solar 403**: `model_opt_in_required`일 때만 Upstage 조직 소유자의 [베타 약관 동의](https://console.upstage.ai/model-access)를 안내합니다. 다른 403은 리전·모델 권한을 확인합니다.
 
-프로필 실행기는 `scripts/serve-profile.sh global|korean|local|mock`입니다. `korean`은 Solar Mini 4와 Solar Decide를 한국 주소로 선택하는 **probe pending** 구성입니다. `local`은 판단만 로컬인 혼합 구성입니다.
-키는 설치 담당자가 로컬 비밀 설정에 연결하고 대화·명령 기록·Desktop JSON에 적지 마세요. `check_setup`은 오프라인으로 역할별 준비와 **실측 전** 상태만 보여 주며 유료 확인 요청을 자동 실행하지 않습니다.
+프로필 실행기는 `scripts/serve-profile.sh global|korean|local|mock`입니다. `korean`은 현재 키로 사용 불가라 실행을 거절합니다. 글로벌 사용을 한국 처리로 표시하지 않습니다. `local`은 판단만 로컬인 혼합 구성입니다.
+키는 설치 담당자가 로컬 비밀 설정에 연결하고 대화·명령 기록·Desktop JSON에 적지 마세요. `check_setup`은 오프라인으로 역할별 준비·실측 날짜·미승인 상태를 보여 주며 유료 확인 요청을 자동 실행하지 않습니다.
+
+Solar Decide API 입력은 모델 학습에 사용하지 않으며 서비스 제공에 필요한 경우 외에는 저장하지 않는다는 제공자 정책입니다([모델 정책](https://console.upstage.ai/docs/models/solar-decide)). 글로벌 서비스는 [개인정보처리방침 제4조](https://www.upstage.ai/privacy-policy)의 미국 AWS 위탁 가능성을 함께 고지합니다.
+
+2,000자·이유 200명·판단 3,000명의 기본 계획 견적은 예상 **$3.8466(약 6,155원)**, 견적 상단 **$7.6932(약 12,310원)**입니다(1달러=1,600원). 실행당 기본 한도 $10(16,000원)은 유지합니다. 5,000명 선택 시 상단 $12.6132는 기본 $10보다 크므로 새 견적에서 규모와 한도를 확인해야 합니다. 이는 청구 보장이 아닙니다.
 
 계약·예약 가정·한계는 [공급사 계약](docs/provider-contracts.md), 구현 단계는 [역할별 설계](docs/design/multi-provider-byok.md)에 정리했습니다.
 

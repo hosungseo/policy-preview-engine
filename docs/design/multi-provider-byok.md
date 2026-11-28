@@ -1,14 +1,14 @@
 # policy-preview-engine v1.0.0: 역할별 BYOK 공급사 설계
 
 작성일: 2026-11-28 · 상태: v1 구현 계약, 유료 probe는 별도 승인
-구현 기준: `feat/egm-p1`, `3a3781b`. 기존 단계와 아래 역할별 BYOK 결정은 함께 적용한다.
+구현 기준: `feat/egm-p1`, `f7a5cdd`. 기존 단계와 아래 역할별 BYOK 결정은 함께 적용한다.
 아래 코드 연결점은 구현 함수의 현재 위치로 다시 연결했다. 줄 번호는 변경될 수 있으므로 함수 이름과 계약을 함께 확인한다.
 
 ## 1. 결정과 범위
 
-2026-11-28 설계 결정으로 문장 역할과 판단 역할 모두 공급사별 사용자 키(BYOK)를 허용한다. 기본값은 문장 Anthropic `claude-haiku-5-5`(thinking disabled, effort low), 판단 TypeSafe `jev-latest`다. 문장 역할은 이유 수집·정리, 관점 다섯 개, `law_extract`, `law_judge`를 맡는다. 여기서 `law_judge`는 문장 역할이며 찬반 판단 역할과 다르다. 판단 역할은 합성 인물 한 명의 찬성/반대/모름과 기본·대조 문장·역순 변형을 맡는다.
+2026-11-28 설계 결정으로 문장 역할과 판단 역할 모두 공급사별 사용자 키(BYOK)를 허용한다. 기본값은 문장 Anthropic `claude-haiku-5-5`(thinking disabled, effort low), 판단 글로벌 업스테이지 `solar-decide`다(2026-11-28 추가 승인·연결 확인). TypeSafe `jev-latest`는 실측 전 선택지다. 문장 역할은 이유 수집·정리, 관점 다섯 개, `law_extract`, `law_judge`를 맡는다. 여기서 `law_judge`는 문장 역할이며 찬반 판단 역할과 다르다. 판단 역할은 합성 인물 한 명의 찬성/반대/모름과 기본·대조 문장·역순 변형을 맡는다.
 
-후속 설계 결정(같은 날짜)이 최초 요청보다 우선한다. v1 공급사는 Anthropic·OpenAI·Google·Upstage, 판단 전용 기존 TypeSafe와 로컬 tev1이다. 국내 선택지는 **Upstage 한국 리전**뿐이다. 국내 표시는 처리 위치를 뜻하며 회사 국적이나 호스트 철자가 근거가 아니다. 기존 설계의 “문장 모델은 Anthropic만”과 Q13은 이번 결정으로 대체한다(`docs/design/egm-review-loop.md:211`). Q11의 고정 주소 원칙과 로컬 tev1 예외는 유지한다(관련 함수 참조). 찬반 다시 묻기·찾기 시험의 출시 범위와 플래그는 확대하지 않는다(관련 함수 참조).
+후속 설계 결정(같은 날짜)이 최초 요청보다 우선한다. v1 공급사는 Anthropic·OpenAI·Google·Upstage, 판단 전용 기존 TypeSafe와 로컬 tev1이다. Upstage 한국 리전은 Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)로 사용할 수 없다. 국내 표시는 처리 위치를 뜻하며 회사 국적이나 호스트 철자가 근거가 아니다. 기존 설계의 “문장 모델은 Anthropic만”과 Q13은 이번 결정으로 대체한다(`docs/design/egm-review-loop.md:211`). Q11의 고정 주소 원칙과 로컬 tev1 예외는 유지한다(관련 함수 참조). 찬반 다시 묻기·찾기 시험의 출시 범위와 플래그는 확대하지 않는다(관련 함수 참조).
 
 공급사 근거는 docs/provider-contracts.md의 공식 자료 목록과 2026-11-28 조사표의 확인된 내용만 사용한다. 조사표가 “확인 필요”라고 한 항목은 이 문서에서 확정으로 바꾸지 않는다. 모델 기능과 실제 계정·리전 접근 성공도 구분한다. 별도 무료 모델 목록 조회 기록도 참조한다(§10). 확인되지 않은 wire 계약은 guessed JSON으로 구현하지 않고 §12의 계약 확정 작업으로 닫는다.
 
@@ -24,15 +24,15 @@
 | 현재 코드 | 역할 |
 |---|---|
 | `engine/pp/service.py:40` (`Credentials`) · `engine/pp/service.py:194` (`_api_transport`) · `engine/pp/service.py:411` (`model_prices`) | 선택한 역할의 비밀 필드, 고정 어댑터, 레지스트리 가격 shim |
-| `engine/pp/providers.py:202` (`resolve_config`) · `engine/pp/providers.py:261` (`PreparedRequest`) | 불변 설정·허용 목록·준비 상태·계약 pin·가격/상한 가정 |
+| `engine/pp/providers.py:207` (`resolve_config`) · `engine/pp/providers.py:267` (`PreparedRequest`) | 불변 설정·허용 목록·준비 상태·계약 pin·가격/상한 가정 |
 | `engine/pp/llm.py:44` (`use_transport`) · `engine/pp/llm.py:238` (`complete_json`) | 동일 prepared 요청의 예약과 발송, 기존 JSON·업무 검증 유지 |
 | `engine/pp/mcp_setup.py:83` (`preflight`) · `engine/pp/mcp_setup.py:141` (`model_transport`) · `engine/pp/mcp_setup.py:171` (`check_setup`) | 역할별 키 요구, 읽기 전용 준비 확인과 실측 전 표시 |
 | `engine/pp/provider_adapters/sentence.py:9` (`prepare`) · `engine/pp/provider_adapters/sentence.py:46` (`parse`) | 네 공급사 정형 요청, 완료 사유·usage 정규화 |
 | `engine/pp/jev.py:72` (`ask_transport`) · `engine/pp/jev.py:370` (`evaluate`) | 기존 facade와 선택 명료성 TypeSafe 분리 |
 | `engine/pp/decision.py:27` (`normalize`) · `engine/pp/decision.py:52` (`from_logprobs`) · `engine/pp/decision.py:59` (`from_word`) | 엄격한 벡터·동률 정책, 명시적 향후 측정 방식 |
-| `engine/pp/numbers.py:84` (`plan`) · `engine/pp/numbers.py:130` (`judge`) · `engine/pp/numbers.py:171` (`distribution`) | 세 문항·표본·집계 유지, 실패한 전체 분포 숨김 |
+| `engine/pp/numbers.py:86` (`plan`) · `engine/pp/numbers.py:132` (`judge`) · `engine/pp/numbers.py:173` (`distribution`) | 세 문항·표본·집계 유지, 실패한 전체 분포 숨김 |
 | `engine/pp/budget.py:229` (`Budget.attempt`) | prepared 가격·토큰 상한·호출별 fsync·실제 비용 초과 기록 |
-| `engine/pp/recipients.py:43` (`review`) · `engine/pp/recipients.py:49` (`law_check`) · `engine/pp/recipients.py:58` (`ask`) | 같은 설정의 단계별 실제 보내는 곳과 실측 상태 |
+| `engine/pp/recipients.py:46` (`review`) · `engine/pp/recipients.py:52` (`law_check`) · `engine/pp/recipients.py:61` (`ask`) | 같은 설정의 단계별 실제 보내는 곳과 실측 상태 |
 | `engine/pp/run_plans.py:12` (`environment`) · `engine/pp/run_plans.py:40` (`Plans.resolve`) | 계약·모델·리전·가격·마스킹·출력 규칙 변경 시 재견적 |
 | `engine/pp/review_experience.py:15` (`estimate`) · `engine/pp/review_experience.py:81` (`ReviewExperience.start_review`) | 검토 견적과 큐 설정 고정 |
 | `engine/pp/law_check.py:49` (`estimate`) · `engine/pp/law_check.py:566` (`policy`) | 법령 최대 입력과 세 번 재시도 여유의 큰 값 예약 |
@@ -76,10 +76,10 @@ PreparedRequest(provider, role, model, origin, path, body, output_cap,
 | OpenAI × decision | `gpt-6-luna` | `api.openai.com` `/v1/decisions`, native Decisions | `OPENAI_API_KEY` → Bearer | `해외 서버 전송(OpenAI)` |
 | Google × sentence | `gemini-3.5-flash-lite` | `generativelanguage.googleapis.com` `/v1beta/models/gemini-3.5-flash-lite:generateContent`, native. 공식 호환 base `https://generativelanguage.googleapis.com/v1beta/openai/`는 조사된 사실이나 이 설계의 기본 경로로 쓰지 않음 | `GEMINI_API_KEY` → `x-goog-api-key`(URL query 금지) | `해외 서버 전송(Google)` |
 | Google × decision | `gemini-decision-1` | 같은 호스트 `/v1beta/decisions`, native, **beta** 표시. GA 여부 확인 필요 | `GEMINI_API_KEY` → `x-goog-api-key` | `해외 서버 전송(Google)` |
-| Upstage × sentence | `solar-mini-4`, 고정 snapshot 선택 `solar-mini-4-260922` | `kr.api.upstage.ai` 또는 `api.upstage.ai`, `/v1/chat/completions`, OpenAI 호환 base `https://{host}/v1` | `UPSTAGE_API_KEY` → Bearer | KR: `국내(Upstage, 한국 리전)`; global: `Upstage 글로벌 주소(서버 위치 확인 필요)` |
-| Upstage × decision | `solar-decide`, `solar-decide-flash` | 같은 두 호스트 `/v1/systemone`, native System One(**beta**) | `UPSTAGE_API_KEY` → Bearer | 위와 같음 |
+| Upstage × sentence | `solar-mini-4`, 고정 snapshot 선택 `solar-mini-4-260922` | `kr.api.upstage.ai` 또는 `api.upstage.ai`, `/v1/chat/completions`, OpenAI 호환 base `https://{host}/v1` | `UPSTAGE_API_KEY` → Bearer | KR: 현재 키 미승인으로 사용 불가; global: `해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)` |
+| Upstage × decision(기본 글로벌) | `solar-decide`, `solar-decide-flash` | 같은 두 호스트 `/v1/systemone`, native System One(**beta**) | `UPSTAGE_API_KEY` → Bearer | 위와 같음 |
 | TypeSafe × sentence | 없음 | v1 비지원 | 해당 없음 | 해당 없음 |
-| TypeSafe × decision(기본) | `jev-latest` | `api.typesafe.ai` `/v1/systemone`, 기존 native | `TYPESAFE_API_KEY` → Bearer | `TypeSafe(서버 위치 확인 필요)` |
+| TypeSafe × decision(선택) | `jev-latest` | `api.typesafe.ai` `/v1/systemone`, 기존 native | `TYPESAFE_API_KEY` → Bearer | `TypeSafe(서버 위치 확인 필요)` |
 | local × decision | `tev1:4b` | 기존 `PP_JEV_URL`로 지정한 loopback 주소의 기존 typed System One 호환 계약, §8.2의 예외 검증 필요 | 선택 `PP_JEV_API_KEY`만. hosted 키 금지 | `로컬 주소(기관 내부 처리 여부는 설치 담당자 확인)` |
 | mock × 두 역할 | `mock` | 네트워크 없음, 전역 체험이 최우선 | 키 읽기 불필요 | `외부 전송 없음(0원 체험)` |
 
@@ -190,9 +190,9 @@ Solar의 **403 + 허용된 `model_opt_in_required`**: “Solar Decide 베타 약
 
 ### 5.4 README·제품 문구
 
-검증 전: “공급사별 키로 문장 모델과 판단 모델을 따로 고를 수 있습니다. 기본값은 Claude Haiku 5.5와 Jev입니다. Upstage 한국 리전 연결은 실제 실행 확인 후 사용 가능 상태로 표시합니다.”
+현재: “기본은 Claude Haiku 5.5와 국내 기업 업스테이지의 Solar Decide입니다. 보내는 곳은 글로벌 주소로 해외 전송(미국 AWS 위탁 가능)이며, 한국 리전은 현재 키 미승인으로 사용할 수 없습니다.”
 
-해당 KR 문장·판단 probe 및 한국어 JSON 검증 뒤에만: “**국내 AI로도 쓸 수 있음**: Upstage 한국 리전의 Solar Mini 4(문장), Solar Decide(판단)를 선택할 수 있습니다. 문장·판단을 각각 설정하고 견적의 모든 보내는 곳을 확인하세요.” Flash는 KR probe를 따로 통과하기 전 검증 모델 목록에 넣지 않는다. 국내 처리 선택은 비공개 문안 허용이나 기관 보안 적합 인증이 아니다. 기본값이 해외임과 혼합 구성의 단계별 수신처를 함께 설명한다. 기존 README의 Haiku 4.5 가격/Anthropic 필수 문구는 병행 변경과 정합성을 맞추며 새 국내 지원 문구에 무료/mock 결과를 근거로 쓰지 않는다.
+2026-11-28 후속 확인으로 KR은 현재 키 미승인 상태여서 문장·판단 실행을 막는다. 글로벌 Solar Decide의 3문항 연결·형식 시험 통과 뒤 기본 판단 모델로 선택했다. 공개 문구는 “국내 기업 업스테이지의 판단 모델”이며, 보내는 곳은 **해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)**이다. 한국 서비스 접근은 별도 승인·계약 확인 전 보장하지 않는다. Flash·글로벌 문장·다른 공급사의 실측 상태는 승격하지 않는다.
 
 ## 6. 가격·예약 상한·월 장부
 
@@ -257,7 +257,7 @@ review의 현행 5+2 여유 정책을 보존한다(`engine/pp/review_experience.
 ```text
 AI 합성 반응이며 실제 시민 의견이 아닙니다.
 예상 X원 · 예약 Y원 · 이번 건 누계 A/10,000원 · 이번 달 누계 B/50,000원
-문장: Solar Mini 4 · 국내(Upstage, 한국 리전)
+문장: Solar Mini 4 · 해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)
   반응 수집·정리 / 검토 관점 / 법령 주장 추출·해석 중 이번 실행 단계
 판단: gpt-6-luna Decisions · 해외 서버 전송(OpenAI)
   가린 문안·이름을 뺀 합성 인물 설정·세 문항 선택지
@@ -302,7 +302,7 @@ OpenAI는 한국 저장 주소를 쓰더라도 처리는 국내가 아니라는 
 
 | 시험 파일(신규 제안) | 필수 확인 |
 |---|---|
-| `test_provider_registry.py` | 공급사×역할×모델×origin 긍정 목록, defaults Haiku/Jev, legacy alias 충돌, arbitrary URL/model·중국 계열·contributor 거절, mock 최우선, EXAONE 공개 경로 차단 |
+| `test_provider_registry.py` | 공급사×역할×모델×origin 긍정 목록, defaults Haiku/Solar Decide 글로벌, legacy alias 충돌, arbitrary URL/model·중국 계열·contributor 거절, mock 최우선, EXAONE 공개 경로 차단 |
 | `test_provider_sentence_contracts.py` | Anthropic disabled+low, OpenAI none와 올바른 Chat cap/schema, Google minimal 명시 계약/미확인 시 준비 불가, Upstage none, 작업별 3000/2000/1000/1024 cap. 성공 JSON·누락·refusal·빈 text·length stop·usage 형태 |
 | `test_provider_decision_contracts.py` | Jev/Solar 3문항 1wire, OpenAI/Google 3wire/person, native 공식 fixture request/parser. 각 순서 label 매핑, 벡터 합·NaN·음수·누락 거절, native choice-only는 one_hot 표시 |
 | `test_decision_distribution.py` | logsumexp 수학, 누락 top-k를 0으로 채우지 않음, 다중 토큰 label 거절, 한 단어 exact match와 one_hot, valid unknown와 refusal 구별, 동률 규칙, selected/expected 표기, 기존 3%p/7%p·소집단 숨김 |
@@ -388,3 +388,7 @@ Upstage 구체 절차:
 M0–M6의 레지스트리, 문장·판단 계약, 예산·동의·수신처, 안전 경계와 오프라인 통합 시험을 구현했다. OpenAI·Google native Decisions는 공식 예제가 없어 `contract_pending`이며 wire를 만들거나 발송하지 않는다. M0–M6 인계 때 준비된 M7은 견적만 계산했다. 이후 승인된 M7 실측은 위 §10 후속 기록처럼 일부 실패하여 전체 검증을 완료하지 못했다.
 
 오프라인 fixture는 공급사 실측 증거가 아니다. 새 구조화 출력·신규 공급사·한국 리전은 `실측 전` 상태로 인계한다. 국내 광고 대상 모델은 KR 실제 probe 증거가 필요하며, 한국어 품질과 법령 품질은 작은 계약 probe와 별도로 검증한다. 현재 코드 연결점은 §2, 토큰 상한 가정은 §6.2, 남은 계약·검증 항목은 §12를 따른다.
+
+## 14. M7 후속 승인 결과(2026-11-28)
+
+기본 판단은 글로벌 Solar Decide이며 probe-verified 날짜를 기록한다. KR은 Closed Beta, 현재 키 미승인으로 역할 둘 다 사용 불가이며 `korean` 프로필도 실행하지 않는다. 기본 목적지와 API 입력 비학습·저장 제한 정책 및 출처는 `docs/provider-contracts.md`를 따른다. 보관 무료 예시의 Jev/2026-09-23 기록은 변경하지 않는다. Anthropic 리뷰 schema의 한 번뿐인 추가 확인은 HTTP 400으로 끝나 해당 계약 검증은 여전히 미완료다.

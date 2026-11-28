@@ -23,9 +23,9 @@
      - 정적 호스팅/네트워크 단절(`NoService`)과 서버 오류·초기 준비 미완료(`ApiError` 503/500 등)를 구분 표시합니다.
      - `ServiceGate`가 `panel_missing`/`config_error`/503 및 `setup_warnings`를 한국어 안내 카드로 표시합니다.
 
-3. **`korean` 프로필 국내 리전 확인 규칙 강화**
-   - `engine/pp/jev.py`에 `is_korean_host()`, `upstage_is_korean_region()`을 추가해 기존 우선순위(`UPSTAGE_BASE_URL > PP_UPSTAGE_REGION=kr|global > 기본 글로벌`)를 그대로 유지하면서 실제 엔드포인트가 국내 리전(`kr.api.upstage.ai`, `kr.*`, `*.kr`)으로 확인될 때만 국내로 판정합니다.
-   - `engine/ppservice/profile.py`에서 Upstage 글로벌 엔드포인트(기본값 포함)일 때는 `decision.where = "global"`로 판정하고, `PP_MODEL_PROFILE=korean`이 명시돼 있어도 국내 리전이 확인되지 않으면 절대 `korean`("국산 모델 · 국내 API")으로 표시하지 않고 `mixed`로 격하합니다. `openai` 공급자의 단순 `"upstage" in url` 판정도 `is_korean_host()`로 교체했습니다.
+3. **`korean` 프로필 사용 불가(2026-11-28 후속 확인)**
+   - Upstage KR은 Closed Beta이며 현재 키가 미승인이라 문장·판단 경로를 사용할 수 없습니다. `korean` 실행기는 종료하고, 공개 준비 확인과 실행도 거절합니다.
+   - 기본 판단 모델은 연결 확인된 Solar Decide 글로벌이며 해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)으로 표시합니다. 호스트 철자와 회사 국적은 처리 위치 증거가 아닙니다.
 
 4. **빈 환경변수(`""` / 공백) 미설정 동일 처리**
    - `engine/ppservice/settings.py`, `engine/ppservice/__main__.py`, `engine/ppservice/profile.py`, `engine/pp/jev.py`, `engine/pp/llm.py`, `engine/pp/config.py`, `engine/pp/bundle_db.py`에서 빈 문자열·공백 환경변수를 미설정과 동일하게 처리해 `int("")`/`float("")`/`Path("")`/빈 공급자 크래시를 제거했습니다.
