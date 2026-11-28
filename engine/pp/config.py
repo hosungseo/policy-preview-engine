@@ -17,7 +17,12 @@ def _env(name: str, default: str = "") -> str:
 
 
 def data_dir() -> Path:
-    return Path(_env("PP_DATA_DIR", str(REPO_ROOT / "data")))
+    override = _env("PP_DATA_DIR")
+    if override:
+        return Path(override).expanduser()
+    from . import data_paths
+    legacy = Path(_env("PP_LEGACY_DATA_DIR", str(REPO_ROOT / "data"))).expanduser()
+    return data_paths.migrate(legacy, data_paths.user_data_dir())
 
 
 def persona_db() -> Path:
@@ -60,7 +65,7 @@ def llm_cwd() -> Path:
 
 
 def runs_dir() -> Path:
-    return Path(_env("PP_RUNS_DIR", str(REPO_ROOT / "runs")))
+    return Path(_env("PP_RUNS_DIR", str(data_dir() / "runs")))
 
 
 def web_runs_dir() -> Path:

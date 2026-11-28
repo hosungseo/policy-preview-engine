@@ -145,7 +145,8 @@ def test_empty_env_vars_are_treated_as_unset(tmp_path, monkeypatch):
     assert jev.model() == "jev-latest"
     assert jev.cache_enabled() is True
     assert jev._rps_from_env() == 18.0
-    assert config.data_dir() == config.REPO_ROOT / "data"
+    from pp import data_paths
+    assert config.data_dir() == data_paths.user_data_dir()
 
 
 def test_dotenv_parser_handles_quotes_crlf_and_export(tmp_path, monkeypatch):
