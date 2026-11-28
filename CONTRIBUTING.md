@@ -19,6 +19,6 @@ python3.12 -m venv .venv
 PYTHONPATH="$PWD/engine" .venv/bin/python -m pytest -o addopts='' engine/tests -q
 ```
 
-`PP_JEV_PROVIDER`·`PP_LLM_PROVIDER`를 전역 `mock`으로 지정하지 마세요. 각 시험이 필요한 모의 전송을 설정합니다. 외부 API 키는 설정하지 않아도 됩니다. 공개 저장소에 없는 패널 등 선택 자료를 요구하는 시험은 사유를 표시하고 건너뜁니다. 실패가 나면 건너뛰기로 숨기지 말고 재현 환경과 함께 알려 주세요.
+`PP_JEV_PROVIDER`·`PP_LLM_PROVIDER`를 전역 `mock`으로 지정하지 마세요. 각 시험이 필요한 모의 전송을 설정합니다. 외부 API 키는 설정하지 않아도 됩니다. 기본 2만 명 패널은 설치에 포함됩니다. 별도의 원본 DB 등 선택 자료가 필요한 시험은 사유를 표시하고 건너뜁니다. 실패가 나면 건너뛰기로 숨기지 말고 재현 환경과 함께 알려 주세요.
 
 변경한 동작에 맞는 검증을 실행하고 `git diff --check`를 확인합니다. 실제 모델을 호출하는 실험은 오프라인 시험과 분리하고 비용 동의를 먼저 받습니다. [한계](LIMITATIONS.md)와 [무료 예시 재현](docs/reproduce.md)도 함께 확인해 주세요.
