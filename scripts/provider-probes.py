@@ -5,8 +5,10 @@ from copy import deepcopy
 import json
 import math
 import os
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from pp import mcp_setup,react,budget,providers,prompts,public_rules,law_check,llm,service,decision,provider_http,review_lenses
 from pp.provider_adapters import sentence,native_decision
@@ -66,6 +68,7 @@ def run(vendor,output):
     if mcp_setup.mock_mode():
         raise SystemExit('paid probe refuses mock mode; use estimate-only')
     results=[]
+    attempts=[]
     error=None
     ledger=None
     previous=os.environ.get('PP_DATA_DIR')
@@ -75,23 +78,44 @@ def run(vendor,output):
             try:
                 with providers.use_config(selected),service._paid_run('ask',{'limits':budget.Limits(max_calls=len(items),max_retries=0,max_output_tokens=3000,max_cost_usd=quote['upper_usd'])}) as ledger:
                     for request,_,_ in items:
-                        with ledger.attempt('llm:'+request.task,[],prepared=request):
-                            raw=provider_http.send(request,credentials.key_for(request.spec.provider),timeout=60)
-                            if request.spec.role=='decision':
-                                budget.record_usage(raw.get('usage'))
-                                questions=json.loads(request.body)['questions']
-                                decision.normalize(raw,questions,request.spec.provider,request.spec.model,credentials.secrets())
-                            else:
-                                text,_,finish,_=sentence.parse(request.spec.provider,raw)
-                                value=llm.extract_json(text)
-                                if request.task=='react':react.validate_grounded_reaction(value,PERSON)
-                                if request.task=='review_lens':review_lenses.validate(value)
-                                if request.task=='law_extract':law_check.validate_extract(value)
-                                if request.task=='law_judge':law_check.validate_judge(value)
-                            results.append(dict(model=request.spec.model,role=request.spec.role,task=request.task,status='format_valid'))
+                        row=dict(model=request.spec.model,role=request.spec.role,task=request.task,
+                                 origin=request.spec.origin,path=request.spec.path,schema_valid=False,
+                                 stop_reason='not_supplied',non_text_block_types=[])
+                        attempts.append(row)
+                        began=monotonic()
+                        try:
+                            with ledger.attempt('llm:'+request.task,[],prepared=request):
+                                raw=provider_http.send(request,credentials.key_for(request.spec.provider),timeout=60)
+                                if request.spec.role=='decision':
+                                    budget.record_usage(raw.get('usage'))
+                                    questions=json.loads(request.body)['questions']
+                                    decision.normalize(raw,questions,request.spec.provider,request.spec.model,credentials.secrets())
+                                else:
+                                    finish=raw.get('stop_reason') if request.spec.provider=='anthropic' else (raw.get('choices') or [{}])[0].get('finish_reason')
+                                    row['stop_reason']=finish if finish in {'end_turn','stop_sequence','max_tokens','stop','length','content_filter','refusal'} else 'other'
+                                    text,_,_,types=sentence.parse(request.spec.provider,raw)
+                                    row['non_text_block_types']=types
+                                    value=llm.extract_json(text)
+                                    if request.task=='react':react.validate_grounded_reaction(value,PERSON)
+                                    if request.task=='review_lens':review_lenses.validate(value)
+                                    if request.task=='law_extract':law_check.validate_extract(value)
+                                    if request.task=='law_judge':law_check.validate_judge(value)
+                                row['schema_valid']=True
+                                results.append(dict(model=request.spec.model,role=request.spec.role,task=request.task,status='format_valid'))
+                        except Exception as exc:
+                            code=exc.code if isinstance(exc,mcp_setup.SetupError) else str(exc) if isinstance(exc,llm.LLMError) else ''
+                            row['error_code']=(code if code in mcp_setup.GUIDANCE or code in {'provider_connection_failed','provider_response_invalid','provider_output_truncated'} or re.fullmatch(r'provider_http_[345][0-9]{2}',code) else 'model_call_failed')
+                            if row['error_code']=='model_opt_in_required':
+                                raise mcp_setup.SetupError('model_opt_in_required') from None
+                            raise
+                        finally:
+                            row['latency_seconds']=round(monotonic()-began,6)
+                            if ledger.entries:
+                                row['usage']=ledger.entries[-1].get('usage')
+                                row['cost_usd']=ledger.entries[-1].get('cost_usd')
             except Exception as exc:
                 error=mcp_setup.error_payload(exc if isinstance(exc,mcp_setup.SetupError) else mcp_setup.SetupError('model_call_failed'))
-            report=dict(quote=quote,results=results,budget=ledger.snapshot() if ledger else {},paid_probe=True,error=error)
+            report=dict(quote=quote,results=results,attempts=attempts,budget=ledger.snapshot() if ledger else {},paid_probe=True,error=error)
             Path(output).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
     finally:
         if previous is None:os.environ.pop('PP_DATA_DIR',None)
