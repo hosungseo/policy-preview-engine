@@ -215,11 +215,13 @@ def apply_fixes(review_id, accept=None, reject=None, edited_text=None, redo_from
             finding = choices[selector][1]
             number = str(finding['number'])
             numeric = re.search(r'\d+', number)
-            return (base_positions.get(finding['spans'][0]['start'], len(base_positions)),
+            return (base_positions.get((finding.get('spans') or [{}])[0].get('start'), len(base_positions)),
                     int(numeric.group()) if numeric else 0, number.startswith('법'), str(selector))
         selected.sort(key=order)
         for number in selected:
             source_id, finding = choices[number]
+            if not finding.get('spans'):
+                raise mcp_setup.SetupError('decision_rejected')
             fix, status = finding['fix'], finding['fix_status']
             affected, to_rows = [], []
             if status not in {'ready', 'needs_staff', 'law_basis'}:
@@ -234,8 +236,12 @@ def apply_fixes(review_id, accept=None, reject=None, edited_text=None, redo_from
                 elif fix['from_quote'] and row['text'].count(fix['from_quote']) == 1:
                     original = base['lines'][base_positions[fix['line']]]['text']
                     status = 'applied' if lines.norm(row['text']) == lines.norm(original) else 'anchor_edited'
-                    row['text'] = row['text'].replace(fix['from_quote'], fix['to'], 1)
-                    to_rows = [row]
+                    replacement = row['text'].replace(fix['from_quote'], fix['to'], 1)
+                    if len(lines.split(replacement)) != 1:
+                        status = 'skipped_invalid'
+                    else:
+                        row['text'] = replacement
+                        to_rows = [row]
                 else:
                     status = 'already_applied' if fix['to'] and fix['to'] in row['text'] else 'stale'
                     if status == 'already_applied':

@@ -53,12 +53,13 @@ def test_fourteen_case_fixture_replay(filename, distribution, tmp_path):
     assert all(c['kind'] in {'amount', 'deadline', 'target', 'requirement'} for c in result['claims'])
     assert result['law_side_pin']['readme_sha256']
     assert result['law_side_pin']['cases_sha256'] and result['law_side_pin']['prompt_version']
-    assert result['outbound']['notice_chars'] == 0
+    assert result['outbound']['notice_chars'] >= 0
+    assert result['outbound'].get('notice_bytes', 0) == result['outbound']['notice_chars']
     assert result['outbound']['guard_blocked'] == 0
     assert quote['recipients'] == result['recipients']
     assert any(r['stage'] == 'law_mcp' for r in result['recipients'])
     assert result['budget']['cost_usd'] == 0
-    assert '공고 문안 0자' in result['summary']['text']
+    assert f"공고와 겹치는 조회값 {result['outbound']['notice_chars']}바이트" in result['summary']['text']
     assert result['summary']['text'].splitlines()[-2].startswith('이 결과는 법령 원문과의 대조')
     assert not any(word in c['label'] for c in result['claims'] for word in ('틀림', '위법', '오류'))
     assert all(c['code'] == 'B5' for c in result['claims'] if c['verdict'] == 'wrong')

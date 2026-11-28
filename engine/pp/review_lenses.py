@@ -71,6 +71,8 @@ def fix_status(fix, rows):
         original = by_id.get(fix["line"], "")
         if not fix["from_quote"] or original.count(fix["from_quote"]) != 1:
             return "invalid"
+        if len(lines.split(original.replace(fix["from_quote"], fix["to"], 1))) != 1:
+            return "invalid"
         if set(re.findall(r"⟦[^⟧]+⟧", fix["to"])) - set(re.findall(r"⟦[^⟧]+⟧", original)):
             return "invalid"
         if intent_check.policy_values(fix['from_quote']) != intent_check.policy_values(fix['to']):
@@ -164,7 +166,7 @@ def run(version, requested, limits):
     for finding in findings:
         match = next((f for f in combined if f.get("code") == finding.get("code")
                       and (finding.get("code") is not None or [lines.norm(s["quote"]) for s in f["spans"]] == [lines.norm(s["quote"]) for s in finding["spans"]])
-                      and any(a["start"] <= b["end"] and b["start"] <= a["end"] for a in f["spans"] for b in finding["spans"])
+                      and any(int(a["start"][1:]) <= int(b["end"][1:]) and int(b["start"][1:]) <= int(a["end"][1:]) for a in f["spans"] for b in finding["spans"])
                       and _same_target(f, finding)), None)
         if match:
             merged += 1
@@ -179,7 +181,7 @@ def run(version, requested, limits):
             combined.append(finding)
     # Restore only after verification; never persist the mapping as an artifact.
     combined = json.loads(pii_mask.restore(json.dumps(combined, ensure_ascii=False), {k: json.dumps(v, ensure_ascii=False)[1:-1] for k, v in mapping.items()}))
-    combined.sort(key=lambda f: ({"block": 0, "fix": 1, "nice": 2}[f["severity"]], f["spans"][0]["start"]))
+    combined.sort(key=lambda f: ({"block": 0, "fix": 1, "nice": 2}[f["severity"]], int(f["spans"][0]["start"][1:])))
     complete = all(lens["status"] == "ok" for lens in lenses)
     full = set(requested) == set(LENSES)
     run_progress.report("finalizing")
@@ -187,7 +189,7 @@ def run(version, requested, limits):
                 full_pass=full and complete, lenses=lenses, findings=combined,
                 counts={s: sum(f["severity"] == s for f in combined) for s in ("block", "fix", "nice")},
                 dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
-                unchanged_line_new_findings=0, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real",
+                unchanged_line_new_findings=None, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real",
                 input_hash=case.digest(json.dumps([masked_text, prompts.review_fingerprint(), pii_mask.RULE, lines.RULE, intent_check.RULE], ensure_ascii=False)),
                 recipients=recipients.review(mock),
                 budget=ledger.snapshot())

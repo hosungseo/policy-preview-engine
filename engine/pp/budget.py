@@ -138,7 +138,7 @@ class Budget:
         path = self.path
         self.entries = []
         if self.journal and self.journal.exists():
-            for line in self.journal.read_text().splitlines():
+            for line in self.journal.read_text(encoding="utf-8").splitlines():
                 try:
                     event = json.loads(line)
                 except json.JSONDecodeError:
@@ -150,7 +150,7 @@ class Budget:
                 else:
                     self.entries[index] = event["entry"]
         elif path and path.exists():
-            saved = json.loads(path.read_text())
+            saved = json.loads(path.read_text(encoding="utf-8"))
             if saved.get("calls", 0) and "attempts" not in saved:
                 raise BudgetExceeded("budget attempt journal is missing; manual accounting is required")
             self.entries = saved.get("attempts", [])

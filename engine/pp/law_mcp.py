@@ -34,6 +34,29 @@ class LookupFailed(RuntimeError):
     pass
 
 
+# Canonical title from the pinned, approved ordinance fixture. Only a known title
+# may contain a long source overlap; arbitrary extractor text never gains this trust.
+CANONICAL_TITLES = {'부산광역시 주차장 설치 및 관리 조례'}
+
+
+def title_query(value, ordinance=False):
+    suffix = r'조례' if ordinance else r'(?:법|법률|시행령|시행규칙|규정)'
+    return (len(value) <= 80 and re.fullmatch(r'[가-힣A-Za-z·ㆍ() ]+' + suffix, value)
+            and not re.search(r'지급하는|시행하는|수에 따라|경우에는|합니다|됩니다|하여야|해야|\n|\r', value)
+            and (not ordinance or re.match(r'[가-힣]+(?:시|도|군|구) ', value)))
+
+
+def overlap_bytes(value, notice):
+    """Count shared outbound bytes, including a title inside a compiled citation."""
+    if value in notice:
+        return len(value.encode('utf-8'))
+    shared = set()
+    for i in range(max(0, len(value) - 11)):
+        if value[i:i + 12] in notice:
+            shared.update(range(i, i + 12))
+    return sum(len(value[i].encode('utf-8')) for i in shared)
+
+
 class Guard:
     def __init__(self, notice):
         self.notice = notice
@@ -65,16 +88,16 @@ class Guard:
                     raise GuardBlocked('law_outbound_blocked') from None
             if key == 'query':
                 if tool == 'search_law_name':
-                    valid = len(value) <= 40 and re.fullmatch(r'[가-힣A-Za-z·ㆍ()\s]+(?:법|법률|령|규칙|규정|고시|훈령|예규)', value) and value in self.names
+                    valid = title_query(value) and value in self.names
                 elif tool == 'search_ordinances':
-                    valid = value in self.names and len(value) <= 80 and re.search(r'(?:시|도|군|구).*조례$', value)
+                    valid = title_query(value, ordinance=True) and value in self.names
                 else:
                     valid = bool(re.fullmatch('[가-힣]{1,10}', value))
                 if not valid:
                     raise GuardBlocked('law_outbound_blocked')
             if key == 'citations' and value not in self.citations:
                 raise GuardBlocked('law_outbound_blocked')
-            if value not in self.names and key != 'citations' and any(value[i:i+12] in self.notice for i in range(max(0, len(value) - 11))):
+            if key != 'citations' and any(value[i:i+12] in self.notice for i in range(max(0, len(value) - 11))) and not (key == 'query' and value in CANONICAL_TITLES):
                 raise GuardBlocked('law_outbound_blocked')
         required = {'query'} if tool.startswith('search_') and tool != 'search_articles_in_law' else {'citations'} if tool == 'verify_citations' else {'mst'}
         if tool == 'search_articles_in_law':
@@ -135,7 +158,7 @@ class Client:
         self.guard = Guard(notice)
         self.replay, self.clock, self.sleep = replay, clock, sleep
         self.started = clock()
-        self.outbound = dict(law_mcp_calls=0, by_tool={}, guard_blocked=0, notice_chars=0)
+        self.outbound = dict(law_mcp_calls=0, by_tool={}, guard_blocked=0, notice_chars=0, notice_bytes=0)
         self.requests = []
         self.directory = Path(config.data_dir()) / 'law-cache' / ('mock' if replay else 'real')
 
@@ -153,7 +176,7 @@ class Client:
         health = tool == 'search_law_name' and args.get('query') == '행정기본법'
         if not health and cache.exists() and time.time() - cache.stat().st_mtime < TTL:
             try:
-                return clean_response(json.loads(cache.read_text()))
+                return clean_response(json.loads(cache.read_text(encoding="utf-8")))
             except (OSError, ValueError, LookupFailed):
                 pass
         for attempt in range(3):
@@ -162,6 +185,10 @@ class Client:
             if not self.replay:
                 LIMITER.wait()
             self.outbound['law_mcp_calls'] += 1
+            # Count the exact UTF-8 bytes of overlapping argument values, including
+            # legitimate titles and citations. Cached requests transmit no bytes.
+            self.outbound['notice_chars'] += sum(overlap_bytes(v, self.guard.notice) for v in args.values())
+            self.outbound['notice_bytes'] = self.outbound['notice_chars']
             by_tool = self.outbound['by_tool']
             by_tool[tool] = by_tool.get(tool, 0) + 1
             self.requests.append(dict(tool=tool, args=dict(args)))

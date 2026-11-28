@@ -24,7 +24,7 @@ def verify_pin():
     try:
         if mcp_setup.mock_mode() and not root.is_dir():
             raise mcp_setup.SetupError('feature_disabled', '체험 자료 없음: 소스 체크아웃에서만 됩니다')
-        pins = json.loads(PIN.read_text())
+        pins = json.loads(PIN.read_text(encoding="utf-8"))
         for name, digest in pins.items():
             if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
                 raise ValueError()
@@ -43,7 +43,7 @@ def system(task, mock=False):
     if mock:
         return '공개 시험 자료를 다시 들려주는 모의 처리입니다.'
     root = Path(os.environ.get('PP_LAW_CHECK_DIR', ROOT))
-    return (root / 'prompts' / ('1-extract-claims.md' if task == 'law_extract' else '2-judge.md')).read_text() + public_rules.SYSTEM_RULES_REVIEW
+    return (root / 'prompts' / ('1-extract-claims.md' if task == 'law_extract' else '2-judge.md')).read_text(encoding="utf-8") + public_rules.SYSTEM_RULES_REVIEW
 
 
 def estimate(policy_text=None, *, from_id=None, public_check=None, limits=None, lenses=None):
@@ -169,7 +169,7 @@ def machine(claim, nodes):
     if ordinance:
         target = ordinance
     found = bool(original) and all(any(a['kind'] == b['kind'] and a['value'] == b['value'] and a['operator'] == b['operator'] for b in target) for a in original)
-    condition = len(nodes) > 1 and any(re.search(r'공동|비고|다만|경우에는', n['text']) for n in nodes)
+    condition = any(re.search(r'공동|비고|다만|경우|한하여|조건|제외|단서', n['text']) for n in nodes)
     # These are facts only; target/qualification/obligation always require interpretation.
     semantic = bool(re.search(r'특별승진|특별승급|대상|자격|합산|면제|하여야|해야', claim['text']))
     decisive = 'correct' if found and not condition and not semantic else None
@@ -182,15 +182,15 @@ def machine(claim, nodes):
         if len(unique) == 1 and all(v['operator'] == old['operator'] for v in candidates):
             correction = old['raw'], next(iter(unique.values()))['raw']
     return dict(node_found=True, value_found=found if original else None,
-                matched_values=[v['raw'] for v in target], decisive=decisive, correction=correction)
+                matched_values=[v['raw'] for v in target], decisive=decisive, correction=correction, condition=condition)
 
 
 def operator(text, value):
     before, after = text[max(0, value['start'] - 4):value['start']], text[value['end']:value['end'] + 4]
     if re.match(r'\s*(이상|초과)', after) or before.endswith('최소 '):
-        return 'floor'
+        return '>' if re.match(r'\s*초과', after) else '>='
     if re.match(r'\s*(이하|이내|미만)', after) or re.search(r'최대\s*$', before):
-        return 'ceiling'
+        return '<' if re.match(r'\s*미만', after) else '<='
     return 'exact'
 
 
@@ -396,7 +396,12 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
     nodes = effective_scope(nodes, period)
     fact = machine(claim, nodes)
     original = [claim['text']] + [n['text'] for n in nodes]
-    future = sorted({n.get('effective', '') for n in nodes if n.get('effective')})
+    def valid_date(value):
+        try:
+            return date.fromisoformat(value).isoformat() == value
+        except (TypeError, ValueError):
+            return False
+    future = sorted({n.get('effective') for n in nodes if valid_date(n.get('effective'))})
     crossing = bool(period and period.get('from') and period.get('to') and any(period['from'] < eff <= period['to'] for eff in future))
     transitional = any('부칙' in n.get('ref', '') for n in nodes)
     verdict = dict(code='needs_check', basis=[], reason='근거 원문 확인이 필요합니다.', conditions=[], split=[], suggested_text=[])
@@ -433,7 +438,7 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
                             not review_safety.inspect_text(s['quote'], verbatim=True)[1] and
                             all(s.get(k) is None or s[k] in allowed_dates for k in ('from', 'until'))]
         if not verdict['split']:
-            verdict['split'] = [dict(**{'from': n['effective']}, until=None, code='needs_check', quote=n['text']) for n in nodes]
+            verdict['split'] = [dict(**{'from': n.get('effective')}, until=None, code='needs_check', quote=n['text']) for n in nodes]
     elif fact['decisive'] == 'correct':
         verdict.update(code='correct', basis=[dict(ref=n['ref'], quote=n['text']) for n in nodes])
         judged = 'machine'
@@ -441,6 +446,8 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
         verdict['split'] = []
     if period and period.get('action') in {'접수', '신청', '기타', None} and not crossing:
         verdict['code'] = 'needs_check'
+    if fact.get('condition') and fact.get('value_found') and verdict['code'] == 'correct':
+        verdict.update(code='conditional', reason='값 일치·적용 조건 확인 필요', suggested_text=[])
     basis = _verified_basis(client, verdict['basis'], nodes)
     strong = bool(basis) and all(b['citation_verified'] and b['quote_verified'] for b in basis) and len(basis) == len(verdict['basis'])
     if verdict['code'] == 'wrong' and not strong:
@@ -448,7 +455,7 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
     code = verdict['code']
     severity = 'staff' if code == 'needs_check' else 'fix' if code in {'conditional', 'split_by_date'} else None
     after_wrong = any(s.get('code') == 'wrong' and any(s.get('from') == n.get('effective') and
-                      period['from'] < n['effective'] <= period['to'] and s.get('quote') and s['quote'] in n['text'] for n in nodes)
+                      period['from'] < n.get('effective', '') <= period['to'] and s.get('quote') and s['quote'] in n['text'] for n in nodes)
                       for s in verdict['split']) if crossing else False
     if code == 'wrong' or (code == 'split_by_date' and strong and claim['affects_public'] and crossing and after_wrong and period.get('action') in {'처분', '납부'}):
         severity = 'block'
@@ -462,7 +469,7 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
     selected = [r for r in rows if claim['text'].replace('**', '').replace('__', '') in r['text'].replace('**', '').replace('__', '')]
     kinds = {v['kind'] for v in values(claim['text'])}
     kind = 'amount' if kinds & {'money', 'ratio', 'multiple'} else 'deadline' if kinds & {'days', 'months', 'hours'} else 'target' if re.search('대상|자격', claim['text']) else 'requirement'
-    return dict(claim_id=claim['id'], kind=kind, verdict=code, label=LABELS[code], severity=severity, code='B5' if severity == 'block' else None,
+    return dict(claim_id=claim['id'], kind=kind, verdict=code, label='값 일치·적용 조건 확인 필요' if fact.get('condition') and fact.get('value_found') else LABELS[code], severity=severity, code='B5' if severity == 'block' else None,
                 spans=[dict(start=r['n'], end=r['n'], quote=r['text'], verified=True) for r in selected[:1]],
                 notice_quote=claim['text'], law_quote=' / '.join(b['quote'] for b in basis), source_url=basis[0]['url'] if basis else '',
                 basis=basis, condition=generated['conditions'], split=verdict['split'], judged_by=judged,
@@ -474,8 +481,9 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
 def run(version, limits, client=None):
     enabled()
     mock = mcp_setup.mock_mode()
-    masked, counts, _ = pii_mask.mask(version['text'])
-    rows = lines.split(masked)
+    numbered, counts, mapping = pii_mask.mask('\n'.join(r['n'] + '|' + r['text'] for r in version['lines']))
+    rows = [dict(n=r.split('|', 1)[0], text=r.split('|', 1)[1]) for r in numbered.splitlines()]
+    masked = '\n'.join(r['text'] for r in rows)
     client = client or law_mcp.Client(masked, replay=law_mcp_stub.Replay() if mock else None)
     ledger = budget.current()
     pins = verify_pin()
@@ -545,6 +553,8 @@ def run(version, limits, client=None):
                       counts=dict(checked=len(result['claims']), **{key: sum(c['verdict'] == key for c in result['claims']) for key in LABELS}),
                       severity_counts={key: sum(c['severity'] == key for c in result['claims']) for key in ('block', 'fix', 'staff')})
         run_progress.report('finalizing')
+    result = json.loads(pii_mask.restore(json.dumps(result, ensure_ascii=False),
+        {k: json.dumps(v, ensure_ascii=False)[1:-1] for k, v in mapping.items()}))
     return result
 
 

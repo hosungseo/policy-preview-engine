@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'tests/fixtures/law_check'
 
 
 def fixtures():
-    return [json.loads((ROOT / name).read_text()) for name in ('cases.json', 'cases-ordinance.json')]
+    return [json.loads((ROOT / name).read_text(encoding="utf-8")) for name in ('cases.json', 'cases-ordinance.json')]
 
 
 def reference(text):
@@ -50,7 +50,7 @@ def entries():
 def extract(prompt):
     text = json.loads(prompt)['notice']
     plain = text.replace('**', '').replace('__', '')
-    sample = (ROOT / 'sample-input.md').read_text().replace('**', '').replace('__', '')
+    sample = (ROOT / 'sample-input.md').read_text(encoding="utf-8").replace('**', '').replace('__', '')
     claims = []
     for ordinal, entry in enumerate(entries()):
         quote = entry['claim'] if entry['claim'] in plain else None
