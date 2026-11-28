@@ -147,3 +147,42 @@ def test_date_and_time_ranges_preserve_end_semantics():
     a = intent_check.values('17:30~18:00')['range']
     assert a == intent_check.values('17:30부터 18:00까지')['range']
     assert a != intent_check.values('17:30부터 18:00 미만')['range']
+
+
+def test_heading_numbers_are_structure_and_bare_tail_is_not_a_heading():
+    original = '신청서를 제출합니다.'
+    value = intent_check.compare(original, '1. 신청 방법\n' + original)
+    assert value['alignment']['new_heading'] == 1 and value['open_blocks'] == 0
+    value = intent_check.compare(original, original + '\n주차장 무료 이용')
+    assert any(i['item_kind'] == 'new_sentence' for i in value['items'])
+
+
+def test_new_sentence_can_reuse_original_value_but_still_requires_department():
+    original = '이용 시간은 24시간입니다.'
+    value = intent_check.compare(original, original + '\n다른 주차장은 하루 24시간 이용합니다.')
+    item = next(i for i in value['items'] if i['item_kind'] == 'new_sentence')
+    assert item['new_value_in_original']
+    assert item['allowed_release'] == ['dept_confirmed']
+
+
+@pytest.mark.parametrize('before,after', [('1588-1234', '1588-5678'), ('city.go.kr', 'town.go.kr')])
+def test_public_phone_and_bare_site_changes_are_location_values(before, after):
+    assert intent_check.values(before)['location']
+    assert intent_check.values(before)['location'] != intent_check.values(after)['location']
+
+
+def test_open_target_list_marker_without_space_is_not_lost():
+    assert intent_check.values('수급자·차상위')['target'] != intent_check.values('수급자·차상위등')['target']
+    assert intent_check.values('외국인 등록')['target'] == ['등록', '외국인']
+
+
+def test_money_cycle_alias_and_unreadable_date():
+    assert intent_check.values('월 5만 원')['money'] == intent_check.values('매월 50,000원')['money']
+    value = intent_check.compare('접수 기한은 2026. 2. 30.입니다.', '접수 기한은 2026. 2. 30.입니다.')
+    assert any(i['item_kind'] == 'unreadable_line' for i in value['items'])
+
+
+def test_phone_and_contact_identifiers_are_not_invalid_dates():
+    text = '휴대전화 010-1234-5678, 대표전화 1588-1234'
+    assert intent_check.values(text)['date'] == []
+    assert not intent_check.compare(text, text)['items']

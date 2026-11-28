@@ -3,7 +3,7 @@ import re
 
 from . import segment
 
-RULE = "lines/1"
+RULE = "lines/2"
 _END = re.compile(r"(?:다\.|요\.|[!?])$")
 _FIRST = re.compile(r"^(?:[□■◆◇▣]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.|\d{1,2}\.\s|[가나다라마바사아자차카타파하]\.\s)|^(?:\[.*\]|【.*】|<.*>)$")
 _SECOND = re.compile(r"^(?:[○●◦①-⑳]|\(\d+\)|[가나다라마바사아자차카타파하]\))")
@@ -15,12 +15,15 @@ def norm(text):
     return segment._norm_map(text)[0]
 
 
-def allowed_new_heading(text):
+def allowed_new_heading(text, following=''):
     text = text.strip()
     from . import intent_check
-    extracted = intent_check.values(text)
+    content = re.sub(r'^(?:\d{1,2}\.\s+|\(\d+\)\s*)', '', text)
+    extracted = intent_check.values(content)
     value_keys = ('date', 'time', 'range', 'period', 'money', 'ratio', 'age', 'quantity')
-    return (bool(text) and len(text) <= 30 and not _END.search(text) and not _VALUE.search(text)
+    structural = bool(_FIRST.search(text) or _SECOND.search(text))
+    return (bool(text) and (structural or bool(following)) and len(text) <= 30
+            and not _END.search(text) and not _VALUE.search(content)
             and not any(extracted[key] for key in value_keys))
 
 
@@ -31,7 +34,7 @@ def kind(text, following=""):
         return "heading1"
     if _SECOND.search(text) and len(text) <= 30 and not _END.search(text):
         return "heading2"
-    if following and allowed_new_heading(text):
+    if following and allowed_new_heading(text, following):
         return "heading1"
     return "body"
 

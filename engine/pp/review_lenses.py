@@ -61,6 +61,8 @@ def fix_status(fix, rows):
         return "none"
     source = by_id.get(fix.get('line', fix.get('after')), '')
     generated = [fix[k] for k in ('to', 'text') if isinstance(fix.get(k), str)] + fix.get('parts', [])
+    if any(len(lines.split(text)) > 1 for text in generated):
+        return 'invalid'
     if any(set(re.findall(r"⟦[^⟧]+⟧", text)) - set(re.findall(r"⟦[^⟧]+⟧", source)) for text in generated):
         return 'invalid'
     if fix.get("op") == "replace":
@@ -95,7 +97,7 @@ def fix_status(fix, rows):
         return intent_check.heading_status(fix['text'], '\n'.join(following))
     if fix.get('op') == 'split':
         parts = fix.get('parts')
-        if fix.get('line') not in by_id or not isinstance(parts, list) or any(not isinstance(p, str) for p in parts):
+        if fix.get('line') not in by_id or not isinstance(parts, list) or any(not isinstance(p, str) or not p.strip() for p in parts):
             return 'invalid'
         return 'ready' if intent_check.split_matches(source, parts) else 'policy_change'
     return "invalid"
@@ -185,5 +187,6 @@ def run(version, requested, limits):
                 full_pass=full and complete, lenses=lenses, findings=combined,
                 counts={s: sum(f["severity"] == s for f in combined) for s in ("block", "fix", "nice")},
                 dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
-                unchanged_line_new_findings=0, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real", input_hash=case.digest(masked_text + prompts.review_fingerprint()),
+                unchanged_line_new_findings=0, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real",
+                input_hash=case.digest(json.dumps([masked_text, prompts.review_fingerprint(), pii_mask.RULE, lines.RULE, intent_check.RULE], ensure_ascii=False)),
                 budget=ledger.snapshot())

@@ -274,3 +274,80 @@ def test_ready_all_records_skipped_candidate_and_does_not_accept_it():
     assert any(c['status'] == 'skipped_candidate' for c in version['changes'])
     assert version['batch']['accepted'] == [2]
     assert '제출하여 주시기 바랍니다.' in version['text']
+
+
+def test_law_value_source_survives_cosmetic_descendant_edit():
+    text = '접수 기간은 30일입니다.\n다른 기간은 15일입니다.'
+    cid, vid, lawid = install(text, [dict(op='replace', line='L001', from_quote='30일', to='15일')], law=True)
+    corrected = apply(lawid, accept=['법2'])
+    with case.locked(cid) as record:
+        child = record.add_version(corrected['text'].replace('접수 기간은', '접수 기한은'), parent_id=corrected['id'],
+            edited_lines=[dict(base_line='L001', new_line='L001', kind='changed')])
+        result = fixes.add_intent(record, child)
+    item = next(i for i in result['items'] if i['category'] == 'period')
+    assert item['source'] == 'law:법2' and item['allowed_release'] == ['dept_confirmed']
+    with pytest.raises(mcp_setup.SetupError) as err:
+        fixes.check_intent(child['id'], [dict(item_id=item['item_id'], kind='intended', reason='원문에 있는 다른 기간으로 통일')])
+    assert err.value.code == 'release_rejected'
+
+
+@pytest.mark.parametrize('revised,open_b5', [
+    ('이전 기준은 30일입니다.\n접수 기간은 15일입니다.', 0),
+    ('이전 기준은 30일입니다.', 1),
+    ('접수 기간은 20일입니다.\n이전 기준은 30일입니다.', 1),
+])
+def test_b5_follows_corrected_line_and_never_borrows_another_line(revised, open_b5):
+    text = '접수 기간은 30일입니다.\n이전 기준은 30일입니다.'
+    cid, vid, lawid = install(text, [dict(op='replace', line='L001', from_quote='30일', to='15일')], law=True)
+    corrected = apply(lawid, accept=['법2'])
+    with case.locked(cid) as record:
+        child = record.add_version(revised, parent_id=corrected['id'])
+    assert case.load(cid)['state']['open_b5'] == open_b5
+
+
+@pytest.mark.parametrize('module', [lines, intent_check])
+def test_rule_change_requires_fresh_estimate(module, monkeypatch):
+    from pp.jobs import Jobs
+    jobs = Jobs()
+    try:
+        quote = jobs.estimate('신청서를 창구에 제출합니다.', kind='review', public_check=PUBLIC)
+        monkeypatch.setattr(module, 'RULE', module.RULE + '-changed')
+        with pytest.raises(service.RequestError):
+            jobs.start_planned(plan_id=quote['plan_id'])
+    finally:
+        jobs.close()
+
+
+@pytest.mark.parametrize('module', [lines, intent_check])
+def test_review_input_fingerprint_tracks_mechanical_rule_version(module, monkeypatch):
+    from pp import mock  # noqa: F401
+    version = dict(lines=lines.split('신청서를 창구에 제출합니다.'))
+    before = review_lenses.run(version, ['plain'], service.normalize_limits())['input_hash']
+    monkeypatch.setattr(module, 'RULE', module.RULE + '-changed')
+    after = review_lenses.run(version, ['plain'], service.normalize_limits())['input_hash']
+    assert before != after
+
+
+def test_same_line_fix_order_is_numeric_not_lexical():
+    text = '신청서를 제출하여 주시기 바랍니다.'
+    proposal = dict(op='replace', line='L001', from_quote='제출하여 주시기 바랍니다.', to='제출하세요.')
+    cid, vid, rid = install(text, [deepcopy(proposal) for _ in range(10)])
+    version = apply(rid, accept=[10, 2])
+    assert [c['source'] for c in version['changes']] == ['fix:2', 'fix:10']
+    assert [c['status'] for c in version['changes']] == ['applied', 'conflict']
+
+
+@pytest.mark.parametrize('heading,status', [('□ δοκιμή', 'needs_staff'), ('가. 서류', 'ready'), ('Ⅱ. 서류', 'ready')])
+def test_insert_words_include_unicode_but_exclude_heading_markers(heading, status):
+    rows = lines.split('접수 안내입니다.\n신청서를 제출합니다.')
+    assert review_lenses.fix_status(dict(op='insert', after='L001', text=heading), rows) == status
+
+
+@pytest.mark.parametrize('fix', [
+    dict(op='replace', line='L001', from_quote='제출하고,', to='제출합니다.\n안내합니다.'),
+    dict(op='insert', after='L001', text='□ 방법\n□ 서류'),
+    dict(op='split', line='L001', parts=['신청서를\n제출합니다.', '접수증을 받습니다.']),
+])
+def test_fix_fields_cannot_hide_extra_output_lines(fix):
+    rows = lines.split('신청서를 제출하고, 접수증을 받습니다.')
+    assert review_lenses.fix_status(fix, rows) == 'invalid'

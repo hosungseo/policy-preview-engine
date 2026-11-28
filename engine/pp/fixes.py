@@ -1,5 +1,6 @@
 """Free fix application, replay, source lineage and audited intent releases."""
 from copy import deepcopy
+import re
 from uuid import uuid4
 
 from . import case, intent_check, lines, mcp_setup, service
@@ -14,10 +15,23 @@ def public_check(value):
     return {**value, "i_confirm_public": value.get("i_confirm_public", False)}
 
 
-def _source(record, version, line):
+def _source(record, version, item):
     """Follow a target line to the most recent recorded human or machine change."""
-    current = version
+    current, line = version, item['target']['line']
     while current['parent_id']:
+        parent = record.artifact(current['parent_id'], 'v')
+        pairs, kinds, _ = intent_check.align_groups(parent['lines'], current['lines'])
+        position = next((j for j, row in enumerate(current['lines']) if row['n'] == line), None)
+        origin = next((i for i, group in pairs.items() if position in group), None)
+        category = item['category']
+        if origin is not None and category in intent_check.CATEGORIES and item['item_kind'].startswith(('value_', 'marker_')):
+            year = intent_check._years(parent['lines'])[origin]
+            before = intent_check.values(parent['lines'][origin]['text'], year=year)[category]
+            after = intent_check.values(' '.join(current['lines'][j]['text'] for j in pairs[origin]), year=year)[category]
+            equal = len(before) == len(after) if category in {'negation', 'obligation', 'reference'} else before == after
+            if equal:
+                line, current = parent['lines'][origin]['n'], parent
+                continue
         for change in reversed(current['changes']):
             if line in change['to_lines'] and change['status'] in {'applied', 'anchor_edited', 'already_applied'}:
                 return change['source']
@@ -26,10 +40,6 @@ def _source(record, version, line):
                 return 'edited'
         if line is None:
             return 'unknown'
-        parent = record.artifact(current['parent_id'], 'v')
-        pairs, kinds, _ = intent_check.align_groups(parent['lines'], current['lines'])
-        position = next((j for j, row in enumerate(current['lines']) if row['n'] == line), None)
-        origin = next((i for i, group in pairs.items() if position in group), None)
         if origin is None or kinds[origin] == 'changed':
             return 'unknown'
         line, current = parent['lines'][origin]['n'], parent
@@ -49,7 +59,7 @@ def add_intent(record, version, releases=None):
         if latest:
             previous.extend(record.artifact(latest['id'], 'int')['items'])
     for item in result['items']:
-        item['source'] = _source(record, version, item['target']['line'])
+        item['source'] = _source(record, version, item)
         item['allowed_release'] = intent_check.allowed_releases(item, item['source'])
         old = next((old for old in previous if old['item_id'] == item['item_id'] and old.get('release')
                     and old['release']['kind'] in item['allowed_release']), None)
@@ -156,7 +166,6 @@ def apply_fixes(review_id, accept=None, reject=None, edited_text=None, redo_from
         for selector in selected:
             key, candidate = str(selector), None
             if key not in findings:
-                import re
                 match = re.fullmatch(r'(.+)([a-z])', key)
                 if not match or match[1] not in findings:
                     raise mcp_setup.SetupError('decision_rejected')
@@ -201,8 +210,14 @@ def apply_fixes(review_id, accept=None, reject=None, edited_text=None, redo_from
             human_changes.extend((None, rows[j], 'new') for j in new)
             human_changes.extend((row['n'], None, 'missing') for i, row in enumerate(base['lines']) if i not in pairs)
         touched, changes = set(), []
-        selected.sort(key=lambda n: (choices[n][1]['spans'][0]['start'], str(n)))
         base_positions = {row['n']: i for i, row in enumerate(base['lines'])}
+        def order(selector):
+            finding = choices[selector][1]
+            number = str(finding['number'])
+            numeric = re.search(r'\d+', number)
+            return (base_positions.get(finding['spans'][0]['start'], len(base_positions)),
+                    int(numeric.group()) if numeric else 0, number.startswith('법'), str(selector))
+        selected.sort(key=order)
         for number in selected:
             source_id, finding = choices[number]
             fix, status = finding['fix'], finding['fix_status']

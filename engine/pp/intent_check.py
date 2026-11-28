@@ -13,8 +13,8 @@ NOTICE = "값과 표지만 대조했습니다. 정책 내용이 같다는 보증
 CATEGORIES = ('date', 'time', 'range', 'period', 'money', 'ratio', 'age', 'quantity',
               'target', 'condition', 'negation', 'obligation', 'reference', 'location')
 MARKERS = frozenset({'condition', 'negation', 'obligation', 'reference'})
-_DATE = re.compile(r'(?:(\d{4})[.년/-]\s*)?(\d{1,2})[.월/-]\s*(\d{1,2})(?:[.일])?(?:\s*\(([월화수목금토일])(?:요일)?\))?')
-_TIME = re.compile(r'(오전|오후)?\s*(\d{1,2})(?::(\d{2})|시(?!간)(?:\s*(\d{1,2})분)?)')
+_DATE = re.compile(r'(?<!\d)(?:(\d{4})[.년/-]\s*)?(\d{1,2})[.월/-]\s*(\d{1,2})(?:[.일])?(?:\s*\(([월화수목금토일])(?:요일)?\))?(?!\d)')
+_TIME = re.compile(r'(?<!\d)(오전|오후)?\s*(\d{1,2})(?::(\d{2})|시(?!간)(?:\s*(\d{1,2})분)?)(?!\d)')
 _NEGATION = re.compile(r'않|없|아니|못|안(?=\s*(?:됩니다|된다|돼|되면))|불가능|불가|불허|불인정|불승인|불포함|불이익|미제출|미납|미충족')
 _OBLIGATION = re.compile(r'하여야|해야|반드시|필수|금지|할\s*수\s*없|제한|탈락|취소|제출|납부|신고')
 _REFERENCE = re.compile(r'해당|위의|(?<![가-힣])위(?![가-힣])|상기|이\s*경우|같은|전항|(?<![가-힣])동(?=\s*[^\s]*(?:법|령|규칙|규정|조례))')
@@ -25,10 +25,6 @@ _INSTITUTION_EXCLUDED = frozenset('신청 요청 청구 청약 효과 결과 과
 _CITY_EXCLUDED = frozenset('신청시 접수시 이용시 방문시 필요시 해당시 제출시 변경시'.split())
 _HEADING_WORDS = frozenset('기간 방법 장소 접수 시간 서류 대상 예외 문의처'.split())
 _PERMISSION = re.compile(r'가능|불가|필수|제한|무료|의무|금지')
-
-
-def _number(value):
-    return format(Decimal(value.replace(',', '')).normalize(), 'f')
 
 
 def values(text, *, year=None):
@@ -77,6 +73,7 @@ def values(text, *, year=None):
                 scale *= {'천': 1000, '만': 10000, '억': 100000000}[unit]
             total += Decimal(amount.replace(',', '')) * scale
         prefix = (match['cycle'] or '').strip()
+        prefix = {'매월': '월', '매년': '연', '매일': '일'}.get(prefix, prefix)
         return (prefix + ':' if prefix else '') + format(total.normalize(), 'f')
     add('money', r'(?P<cycle>매월|매년|매일|월|연|일)?\s*(?P<amount>(?:\d[\d,]*(?:\.\d+)?\s*[천만억]*\s*)+)원', money, consume=True)
     add('ratio', r'(\d+(?:\.\d+)?)\s*(%|％|퍼센트|할)',
@@ -104,18 +101,24 @@ def values(text, *, year=None):
     add('quantity', r'(?<![가-힣])((?:한|두|세|네)\s*(?:대|명|회|건|개|세대))', lambda m: m[1], source=rest)
     result['target'] += [m.group() for m in _TARGET.finditer(text)]
     result['target'] += [m.group() for m in _OPEN.finditer(text)]
+    for match in _TARGET.finditer(text):
+        attached = re.match(r'(등|외)(?=$|[\s,·.은는이가을를])', text[match.end():])
+        if attached:
+            result['target'].append(attached[1])
     for token in re.findall(r'[가-힣]+', text):
         province = config.to_raw_province(token)
         if province:
             result['target'].append(province)
     for key, pattern in (('condition', _CONDITION), ('negation', _NEGATION), ('obligation', _OBLIGATION), ('reference', _REFERENCE)):
         result[key] = [re.sub(r'\s+', '', m.group()) for m in pattern.finditer(text)]
-    locations = set()
+    locations = []
     for pattern, excluded in ((r'[가-힣]{2,}(?:센터|공사|청|과|팀)(?![가-힣])', _INSTITUTION_EXCLUDED),
                               (r'[가-힣]{2,}(?:시|군|구)(?![가-힣])', _CITY_EXCLUDED)):
-        locations.update(m.group() for m in re.finditer(pattern, text)
+        locations.extend(m.group() for m in re.finditer(pattern, text)
                          if m.group() not in excluded and not config.to_raw_province(m.group()))
-    locations.update(m.group() for m in re.finditer(r'(?:https?://|www\.)[^\s,]+|0\d{1,2}-\d{3,4}-\d{4}|(?:[가-힣]+(?:로|길)\s*\d+(?:-\d+)?)', text))
+    contact = (r'(?:https?://|www\.)[^\s,]+|(?<![@\w])(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,63}(?:/[^\s,]*)?|'
+               r'0\d{1,2}-\d{3,4}-\d{4}|1[568]\d{2}-\d{4}|[가-힣]+(?:로|길)\s*\d+(?:-\d+)?')
+    locations.extend(m.group().rstrip('.') for m in re.finditer(contact, text))
     result['location'] = sorted(locations)
     return {key: sorted(value) for key, value in result.items()}
 
@@ -135,9 +138,10 @@ def split_matches(original, parts):
 
 
 def heading_status(text, following):
-    if not lines.allowed_new_heading(text):
+    if not lines.allowed_new_heading(text, following):
         return 'policy_change'
-    words = re.findall(r'[가-힣A-Za-z]+', text)
+    content = re.sub(r'^(?:[□■◆◇▣○●◦①-⑳]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.|[가나다라마바사아자차카타파하][.)]\s+|\d{1,2}\.\s+|\(\d+\))\s*', '', text)
+    words = re.findall(r'[^\W\d_]+', content)
     if any(word not in following and word not in _HEADING_WORDS for word in words):
         return 'needs_staff'
     if any(m.group() not in following for m in _PERMISSION.finditer(text)):
@@ -219,9 +223,12 @@ def compare(original, revised, *, source='edited'):
             original_values[key] += value
             totals[key][0] += len(value)
 
-    def item(kind, category, old_line, old, new_line, value, anchor='', severity='block'):
+    def item(kind, category, old_line, old, new_line, value, anchor='', severity='block', year=None):
         in_original = (bool(value) and all(v in original_values.get(category, []) for v in value)) if isinstance(value, list) else (
             isinstance(value, str) and any(lines.norm(value) == lines.norm(r['text']) for r in base))
+        if kind == 'new_sentence':
+            extracted = [(key, v) for key, group in values(value, year=year).items() for v in group if key not in MARKERS]
+            in_original = bool(extracted) and all(v in original_values[key] for key, v in extracted)
         key = [RULE, kind, category, old_line or 'new' + anchor, old, value]
         entry = dict(item_id='ti_' + hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:10],
                      item_kind=kind, severity=severity, code='B4' if severity == 'block' else None, category=category, source=source,
@@ -240,7 +247,9 @@ def compare(original, revised, *, source='edited'):
         combined = ' '.join(target[j]['text'] for j in group)
         alignment[kinds[i]] += 1
         old_values, new_values = values(row['text'], year=years[i]), values(combined, year=years[i])
-        if '�' in combined or ('|' in combined and combined.count('|') == 1) or any(ord(c) < 32 and c != '\t' for c in combined):
+        invalid_value = any(v.startswith('invalid:') for group in new_values.values() for v in group)
+        if (invalid_value or '�' in combined or ('|' in combined and combined.count('|') == 1)
+                or any(ord(c) < 32 and c != '\t' for c in combined)):
             item('unreadable_line', 'line', row['n'], row['text'], other['n'], combined)
         for category, old in old_values.items():
             value = new_values[category]
@@ -253,7 +262,8 @@ def compare(original, revised, *, source='edited'):
         row = target[j]
         previous = [(i, k) for i, group in pairs.items() for k in group if k < j]
         anchor = max(previous, key=lambda p: p[1])[0] if previous else -1
-        if lines.allowed_new_heading(row['text']):
+        following_line = target[j + 1]['text'] if j + 1 < len(target) else ''
+        if lines.allowed_new_heading(row['text'], following_line):
             alignment['new_heading'] += 1
             following = '\n'.join(r['text'] for r in target[j + 1:])
             if heading_status(row['text'], following) == 'needs_staff':
@@ -265,7 +275,8 @@ def compare(original, revised, *, source='edited'):
             alignment['new_sentence'] += 1
             anchor_end = max(pairs.get(anchor, [-1]))
             occurrence = sum(anchor_end < k <= j for k in new)
-            item('new_sentence', 'line', None, None, row['n'], lines.norm(row['text']), f'@{anchor}#{occurrence}')
+            label = base[anchor]['n'] if anchor >= 0 else 'start'
+            item('new_sentence', 'line', None, None, row['n'], lines.norm(row['text']), f'@{label}#{occurrence}', year=years.get(anchor))
     owner = {j: i for i, group in pairs.items() for j in group}
     for i in range(1, len(base)):
         if i not in pairs or i - 1 not in pairs:
@@ -277,7 +288,7 @@ def compare(original, revised, *, source='edited'):
         start = min(pairs[i])
         previous = max((j for j in owner if j < start and owner[j] != i), default=None)
         intervening = range(max(pairs[i - 1]) + 1, start) if start > max(pairs[i - 1]) else ()
-        new_heading = any(j in new and lines.allowed_new_heading(target[j]['text']) for j in intervening)
+        new_heading = any(j in new and lines.allowed_new_heading(target[j]['text'], target[j + 1]['text'] if j + 1 < len(target) else '') for j in intervening)
         if previous is None or owner[previous] != i - 1 or new_heading:
             marker = values(base[i]['text'])['condition'] or [lines.norm(base[i]['text'])]
             item('condition_detached', 'condition', base[i]['n'], marker, target[start]['n'], marker)
