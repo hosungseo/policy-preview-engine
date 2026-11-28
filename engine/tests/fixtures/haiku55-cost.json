@@ -1,6 +1,6 @@
 {
   "model": "claude-haiku-5-5",
-  "review_fingerprint": "b3076ea28ea32aec5c7fd0fd42ce02dd9b776bd2ae6e8ac6f834e625a2ec5ee4",
+  "review_fingerprint": "dc495989d665f5a4715472a86504fd8a5a149ff40b80ec26e9a5b12b6d5430b7",
   "price_tiers": {
     "short": [
       0.1,

@@ -132,17 +132,20 @@
                         ]
                       },
                       "code": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "enum": [
-                          "B1",
-                          "B2",
-                          "B3",
-                          "B4",
-                          "B5",
-                          null
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "B1",
+                              "B2",
+                              "B3",
+                              "B4",
+                              "B5"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "spans": {
@@ -445,17 +448,20 @@
                         ]
                       },
                       "code": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "enum": [
-                          "B1",
-                          "B2",
-                          "B3",
-                          "B4",
-                          "B5",
-                          null
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "B1",
+                              "B2",
+                              "B3",
+                              "B4",
+                              "B5"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "spans": {
@@ -767,17 +773,20 @@
                       ]
                     },
                     "code": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "B1",
-                        "B2",
-                        "B3",
-                        "B4",
-                        "B5",
-                        null
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "B1",
+                            "B2",
+                            "B3",
+                            "B4",
+                            "B5"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "spans": {
@@ -1079,17 +1088,20 @@
                         ]
                       },
                       "code": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "enum": [
-                          "B1",
-                          "B2",
-                          "B3",
-                          "B4",
-                          "B5",
-                          null
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "B1",
+                              "B2",
+                              "B3",
+                              "B4",
+                              "B5"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "spans": {

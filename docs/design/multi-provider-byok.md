@@ -391,4 +391,4 @@ M0–M6의 레지스트리, 문장·판단 계약, 예산·동의·수신처, �
 
 ## 14. M7 후속 승인 결과(2026-11-28)
 
-기본 판단은 글로벌 Solar Decide이며 probe-verified 날짜를 기록한다. KR은 Closed Beta, 현재 키 미승인으로 역할 둘 다 사용 불가이며 `korean` 프로필도 실행하지 않는다. 기본 목적지와 API 입력 비학습·저장 제한 정책 및 출처는 `docs/provider-contracts.md`를 따른다. 보관 무료 예시의 Jev/2026-09-23 기록은 변경하지 않는다. Anthropic 리뷰 schema의 한 번뿐인 추가 확인은 HTTP 400으로 끝나 해당 계약 검증은 여전히 미완료다.
+기본 판단은 글로벌 Solar Decide이며 probe-verified 날짜를 기록한다. KR은 Closed Beta, 현재 키 미승인으로 역할 둘 다 사용 불가이며 `korean` 프로필도 실행하지 않는다. 기본 목적지와 API 입력 비학습·저장 제한 정책 및 출처는 `docs/provider-contracts.md`를 따른다. 보관 무료 예시의 Jev/2026-09-23 기록은 변경하지 않는다. Anthropic 리뷰 schema는 nullable enum을 문자열 enum과 null의 별도 분기로 고친 뒤 승인된 단일 호출에서 통과했다. 로컬 검증과 안전 필터는 유지하며 연결 시험을 품질 검증으로 확대하지 않는다.

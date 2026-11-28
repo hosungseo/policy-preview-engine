@@ -38,4 +38,4 @@ Claude Desktop은 [README의 설정](../README.md#claude-desktop-설치)으로 G
 
 ## 역할별 유료 설정
 
-무료 흐름은 키 없이 그대로 쓸 수 있습니다. 내 문안의 유료 실행만 문장·판단 공급사를 따로 선택합니다. 기본은 Claude Haiku 5.5와 글로벌 Solar Decide이며 판단 연결 확인은 2026-11-28 통과했습니다. 문장 검토 schema는 미완료이고 다른 미측정 모델은 실측 전입니다. `check_setup`의 `roles`에서 공급사·모델·고정 보내는 곳·키 이름과 준비 상태를 확인합니다. pending native Decisions는 실행하지 않습니다. 한국 리전은 Closed Beta, 현재 키 미승인으로 사용할 수 없으며, 로컬 프로필은 판단만 로컬인 혼합 구성입니다. [설정 표](../README.md#5-문장판단-모델-따로-선택하기)를 따르고 키를 대화나 Desktop JSON에 넣지 마세요.
+무료 흐름은 키 없이 그대로 쓸 수 있습니다. 내 문안의 유료 실행만 문장·판단 공급사를 따로 선택합니다. 기본은 Claude Haiku 5.5와 글로벌 Solar Decide이며 판단 연결 확인은 2026-11-28 통과했습니다. Anthropic 이유·검토 JSON 연결 시험도 통과했고, 다른 미측정 모델은 실측 전입니다. `check_setup`의 `roles`에서 공급사·모델·고정 보내는 곳·키 이름과 준비 상태를 확인합니다. pending native Decisions는 실행하지 않습니다. 한국 리전은 Closed Beta, 현재 키 미승인으로 사용할 수 없으며, 로컬 프로필은 판단만 로컬인 혼합 구성입니다. [설정 표](../README.md#5-문장판단-모델-따로-선택하기)를 따르고 키를 대화나 Desktop JSON에 넣지 마세요.

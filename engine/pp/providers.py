@@ -201,7 +201,7 @@ def _model(provider, role, model='', region='global', local_url=''):
                      labels[provider], region if provider == 'upstage' else '',
                      'native_distribution' if role == 'decision' else '',
                      contract_version=REVISION+':'+verify_contracts(),
-                     probe_status='Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)' if unavailable else 'probe-verified (2026-11-28)' if probed else '검증 미완료(2026-11-28: 이유 통과, 검토 HTTP 400)' if provider == 'anthropic' and model=='claude-haiku-5-5' else '실측 전(검증 안 됨)')
+                     probe_status='Closed Beta, 승인 필요(현재 키 미승인, 2026-11-28)' if unavailable else 'probe-verified (2026-11-28)' if probed or (provider == 'anthropic' and model=='claude-haiku-5-5') else '실측 전(검증 안 됨)')
 
 
 def resolve_config(env=None):

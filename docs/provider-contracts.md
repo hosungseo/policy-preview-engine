@@ -46,4 +46,4 @@ Anthropic Haiku 5.5의 thinking disabled/low + 정형 이유 JSON은 `end_turn`�
 
 글로벌 목적지 표시는 **해외 전송(업스테이지 글로벌, 미국 AWS 위탁 가능)**입니다. [업스테이지 개인정보처리방침 제4조](https://www.upstage.ai/privacy-policy)는 미국 Amazon Web Services 위탁을 명시하고, [리전 안내](https://console.upstage.ai/docs/guides/region-usage.md)의 한국 전용 서비스는 Closed Beta로 별도 승인이 필요합니다. 현재 키는 KR 미승인이라 문장·판단 모두 거절합니다. 별도 계약·프로젝트 필요 여부는 설치 담당자가 확인해야 합니다. [Solar Decide 정책](https://console.upstage.ai/docs/models/solar-decide)에 따르면 API 입력은 모델 학습에 사용하지 않으며 서비스 제공에 필요한 경우 외에는 저장하지 않습니다. 이 정책과 출처를 견적·동의의 수신처 세부 항목에 남깁니다.
 
-Anthropic 검토 schema의 한 번뿐인 추가 시도는 HTTP 400으로 실패했으며 더 호출하지 않았습니다. 문서의 명시적 제한 위반은 찾지 못했으므로 schema나 로컬 안전 검사를 추정으로 낮추지 않았습니다. 이 미완료는 이유 JSON 통과나 글로벌 판단 모델 연결 확인과 별개입니다.
+추가 승인된 진단에서 검토 code의 nullable enum이 HTTP 400 원인임을 확인했습니다. 문자열 enum과 null을 별도 anyOf 분기로 표현하자 최종 설정의 단일 호출이 end_turn으로 완료했습니다(입력 2,470·출력 329토큰, $0.0004115). JSON 검증과 기존 칸별 안전 필터는 유지했습니다. 두 제안 중 하나는 안전 필터에서 제외됐습니다. 이는 연결·응답 형식 확인이며 전체 관점의 품질 보장이 아닙니다.

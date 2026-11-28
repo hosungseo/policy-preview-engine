@@ -18,5 +18,5 @@ def schema_for(task):
                       'insert':('after','text'), 'split':('line','parts')}.items():
         fixes.append(obj({'op':{'type':'string','enum':[op]}, **{name:({'type':'array','items':text} if name=='parts' else text) for name in names}}))
     return obj({'findings':{'type':'array','items':obj(dict(
-        severity={'type':'string','enum':['block','fix','nice']}, code={'type':['string','null'],'enum':['B1','B2','B3','B4','B5',None]},
+        severity={'type':'string','enum':['block','fix','nice']}, code={'anyOf':[{'type':'string','enum':['B1','B2','B3','B4','B5']},{'type':'null'}]},
         spans={'type':'array','items':obj(dict(start=text,end=text,quote=text))}, problem=text, reason=text, fix={'anyOf':fixes}))}})
