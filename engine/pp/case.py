@@ -130,12 +130,57 @@ class Record:
                              and (d["version_id"] or d["base_version_id"]) in lineage]
                 if not decisions or decisions[-1]["action"] != "reject":
                     open_blocks += 1
+        open_b5 = self._open_b5(lineage)
+        open_blocks += open_b5
         intent = self.latest_intent(latest)
         can_stop = any(r["full_pass"] for r in reviews) and not open_blocks and not (intent and intent["open_blocks"])
         self.data["remaining"] = dict(full_pass_versions=max(0, 3 - len({r["version_id"] for r in self.data["reviews"] if r["full_pass"]})),
                                       law_checks=3, versions=10 - len(self.data["versions"]))
         self.data["state"] = dict(latest_version=latest, stop="may_stop" if can_stop else "continue",
-                                  reason="no_open_blocks" if can_stop else "review_or_resolution_needed", open_blocks=open_blocks)
+                                  reason="no_open_blocks" if can_stop else "review_or_resolution_needed", open_blocks=open_blocks, open_b5=open_b5)
+
+    def _open_b5(self, lineage):
+        """A historical acceptance does not close a correction reverted in a descendant."""
+        from . import intent_check
+        count = 0
+        for checked in self.data['law_checks']:
+            if checked['version_id'] not in lineage:
+                continue
+            for finding in self.artifact(checked['id'], 'law')['claims']:
+                if finding.get('code') != 'B5' or finding.get('severity') != 'block':
+                    continue
+                decisions = [d for d in self.data['decisions'] if d['source_id'] == checked['id']
+                             and d['number'] == finding['number'] and (d['version_id'] or d['base_version_id']) in lineage]
+                if decisions and decisions[-1]['action'] == 'reject' and decisions[-1].get('dept_confirmed'):
+                    continue
+                correction = None
+                for index, version_id in enumerate(lineage[:lineage.index(checked['version_id'])]):
+                    version = self.artifact(version_id, 'v')
+                    change = next((c for c in reversed(version['changes']) if c['source'] == 'law:' + str(finding['number'])
+                                   and c['status'] in {'applied', 'anchor_edited', 'already_applied'}), None)
+                    if change:
+                        correction = index, version, change['to_lines']
+                        break
+                if not correction or finding.get('fix', {}).get('op') != 'replace':
+                    count += 1
+                    continue
+                index, previous, tracked = correction
+                for version_id in reversed(lineage[:index]):
+                    current = self.artifact(version_id, 'v')
+                    pairs, _, _ = intent_check.align_groups(previous['lines'], current['lines'])
+                    tracked_positions = [i for i, row in enumerate(previous['lines']) if row['n'] in tracked]
+                    if len(tracked_positions) != len(tracked) or any(i not in pairs for i in tracked_positions):
+                        tracked = []
+                        break
+                    tracked = [current['lines'][j]['n'] for i in tracked_positions for j in pairs[i]]
+                    previous = current
+                text = '\n'.join(row['text'] for row in previous['lines'] if row['n'] in tracked)
+                fix = finding['fix']
+                old, new, actual = intent_check.values(fix['from_quote']), intent_check.values(fix['to']), intent_check.values(text)
+                reverted = any(value in actual[key] for key in old for value in set(old[key]) - set(new[key]))
+                if not tracked or lines.norm(fix['to']) not in lines.norm(text) or reverted:
+                    count += 1
+        return count
 
 
 @contextmanager

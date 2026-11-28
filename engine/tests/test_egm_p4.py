@@ -28,12 +28,15 @@ def install(text, proposals, *, candidates=None, law=False):
         finding = dict(number='법2' if law else i, severity='block' if law else 'fix', code='B5' if law else None,
             spans=[dict(start=line, end=line, quote=next(r['text'] for r in rows if r['n'] == line), verified=True)],
             fix=deepcopy(fix), fix_status='law_basis' if law else review_lenses.fix_status(fix, rows),
-            problem='안내 순서를 확인하세요.', reason='공개된 가상 문안입니다.', candidates=candidates or [])
+            problem='안내 순서를 확인하세요.', reason='공개된 가상 문안입니다.',
+            candidates=candidates.get(i, []) if isinstance(candidates, dict) else candidates or [])
         findings.append(finding)
     with case.locked(cid) as record:
         rid = cid + ('.law1' if law else '.rev1')
         result = dict(schema='pp.lawcheck/1' if law else 'pp.review/1', id=rid, case_id=cid, version_id=vid,
                       findings=findings, full_pass=not law, status='completed', mode='mock')
+        if law:
+            result['claims'] = result.pop('findings')
         record.put(result)
         record.data['law_checks' if law else 'reviews'].append(dict(id=rid, version_id=vid, full_pass=not law, number_range=[1, len(findings)]))
     return cid, vid, rid
@@ -154,7 +157,7 @@ def test_release_carries_by_item_id_across_line_moves_but_not_new_change():
         moved = record.add_version('첫 접수는 18:00까지입니다.\n접수 안내입니다.\n다른 접수는 18:00까지입니다.', parent_id=first['id'])
         result = fixes.add_intent(record, moved)
     carried = next(i for i in result['items'] if i['item_id'] == item['item_id'])
-    assert carried['release'] and carried['carried_from'] == first['id'] and carried['source'] == 'edited'
+    assert carried['release']['carried_from'] == first['id'] and carried['source'] == 'edited'
     with case.locked(cid) as record:
         new = record.add_version(moved['text'].replace('첫 접수는 18:00', '첫 접수는 19:00'), parent_id=moved['id'],
             edited_lines=[dict(base_line='L001', new_line='L001', kind='changed')])
@@ -227,3 +230,47 @@ def test_law_release_cannot_inherit_prior_intended_release():
     check = law['intent']
     item = next(i for i in check['items'] if i['category'] == 'period')
     assert not item['release'] and item['allowed_release'] == ['dept_confirmed']
+
+
+def test_version_summary_counts_merge_statuses_before_explanation():
+    from pp import summary_card
+    text = '신청서를 제출하여 주시기 바랍니다.'
+    cid, vid, rid = install(text, [dict(op='replace', line='L001', from_quote='제출하여 주시기 바랍니다.', to='제출하세요.')])
+    version = apply(rid, accept=[1])
+    summary = summary_card.review_response(version)['summary']['text']
+    assert '적용 1건' in summary
+    assert summary.index('적용 1건') < summary.index(intent_check.NOTICE)
+
+
+def test_released_summary_names_user_reason_and_audit_is_private():
+    from pp import summary_card
+    text = '접수는 17:30까지입니다.\n다른 접수는 18:00까지입니다.'
+    cid, vid = case.create(text, PUBLIC)
+    with case.locked(cid) as record:
+        version = record.add_version(text.replace('접수는 17:30', '접수는 18:00'), parent_id=vid,
+                                     edited_lines=[dict(base_line='L001', new_line='L001', kind='changed')])
+        result = fixes.add_intent(record, version)
+    result = fixes.check_intent(version['id'], [dict(item_id=result['items'][0]['item_id'], kind='intended', reason='원문에 있는 다른 시각으로 통일')])
+    assert '해제 1건: 사용자가 이유를 남김' in summary_card.review_response(result)['summary']['text']
+    path = case.folder(cid) / 'releases.jsonl'
+    assert path.is_file() and path.stat().st_mode & 0o777 == 0o600
+
+
+def test_insert_already_applied_and_stale_never_duplicates():
+    text = '접수 안내입니다.\n신청서를 창구에 제출합니다.'
+    cid, vid, rid = install(text, [dict(op='insert', after='L001', text='□ 방법')])
+    already = apply(rid, accept=[1], edited_text='접수 안내입니다.\n□ 방법\n신청서를 창구에 제출합니다.', public_check_value=PUBLIC)
+    assert already['changes'][0]['status'] == 'already_applied' and already['text'].count('□ 방법') == 1
+    stale = apply(rid, accept=[1], edited_text='신청서를 창구에 제출합니다.', public_check_value=PUBLIC)
+    assert stale['changes'][0]['status'] == 'stale' and '□ 방법' not in stale['text']
+
+
+def test_ready_all_records_skipped_candidate_and_does_not_accept_it():
+    text = '신청서를 제출하여 주시기 바랍니다.\n접수증을 받아 주시기 바랍니다.'
+    first = dict(op='replace', line='L001', from_quote='제출하여 주시기 바랍니다.', to='제출하세요.')
+    cid, vid, rid = install(text, [first, dict(op='replace', line='L002', from_quote='받아 주시기 바랍니다.', to='받으세요.')],
+                            candidates={1: [first, {**first, 'to': '제출해 주세요.'}]})
+    version = apply(rid, accept='ready_all')
+    assert any(c['status'] == 'skipped_candidate' for c in version['changes'])
+    assert version['batch']['accepted'] == [2]
+    assert '제출하여 주시기 바랍니다.' in version['text']

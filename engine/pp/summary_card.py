@@ -228,9 +228,16 @@ def review_response(data, index=None):
         head += ["지적 건수는 AI 검토자의 의견 수이며, 문안이 나아졌다는 측정이 아닙니다.", mcp_copy.REVIEW_CITIZEN_CHECK]
     elif schema in {"pp.version/1", "pp.intent/1"}:
         intent = data.get("intent", data)
+        if schema == 'pp.version/1' and data.get('changes'):
+            labels = [('applied', '적용'), ('anchor_edited', '다시 붙임'), ('already_applied', '이미 고침'),
+                      ('stale', '못 붙임'), ('conflict', '충돌'), ('skipped_policy_change', '정책 변경 제외'),
+                      ('skipped_invalid', '적용 불가'), ('skipped_none', '문구 없음'), ('skipped_candidate', '후보 미선택')]
+            head.append('고칠 문구: ' + ' · '.join(f"{label} {sum(c['status'] == status for c in data['changes'])}건" for status, label in labels))
         if "open_blocks" in intent:
-            head += [f"취지 확인: 막아야 할 것 {intent['open_blocks']}건 · 해제 {intent['released_blocks']}건",
-                     intent["notice"]]
+            head.append(f"취지 확인: 막아야 할 것 {intent['open_blocks']}건 · 해제 {intent['released_blocks']}건")
+            if intent['released_blocks']:
+                head.append(f"해제 {intent['released_blocks']}건: 사용자가 이유를 남김")
+            head.append(intent["notice"])
             following = mcp_copy.REVIEW_NEXT["blocked" if intent["open_blocks"] else "version"]
         else:
             head += [f"판 {data['ordinal']} · 줄 {len(data['lines'])}개"]

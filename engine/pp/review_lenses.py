@@ -59,6 +59,10 @@ def fix_status(fix, rows):
     by_id = {row["n"]: row["text"] for row in rows}
     if fix.get("op") == "none":
         return "none"
+    source = by_id.get(fix.get('line', fix.get('after')), '')
+    generated = [fix[k] for k in ('to', 'text') if isinstance(fix.get(k), str)] + fix.get('parts', [])
+    if any(set(re.findall(r"⟦[^⟧]+⟧", text)) - set(re.findall(r"⟦[^⟧]+⟧", source)) for text in generated):
+        return 'invalid'
     if fix.get("op") == "replace":
         if any(not isinstance(fix.get(k), str) for k in ("line", "from_quote", "to")):
             return "invalid"
@@ -67,11 +71,33 @@ def fix_status(fix, rows):
             return "invalid"
         if set(re.findall(r"⟦[^⟧]+⟧", fix["to"])) - set(re.findall(r"⟦[^⟧]+⟧", original)):
             return "invalid"
-        return "ready" if intent_check.values(fix["from_quote"]) == intent_check.values(fix["to"]) else "policy_change"
+        if intent_check.policy_values(fix['from_quote']) != intent_check.policy_values(fix['to']):
+            return 'policy_change'
+        before, after = intent_check.values(fix['from_quote']), intent_check.values(fix['to'])
+        if ((before['reference'] and not after['reference']) or
+                (len(before['negation']) > len(after['negation']) and len(before['obligation']) < len(after['obligation']))):
+            return 'needs_staff'
+        return 'ready'
     if fix.get("op") == "move":
         if any(fix.get(k) not in by_id for k in ("from", "to", "after")):
             return "invalid"
-        return "ready" if fix["from"] <= fix["to"] and not fix["from"] <= fix["after"] <= fix["to"] else "invalid"
+        positions = {row['n']: i for i, row in enumerate(rows)}
+        return "ready" if positions[fix['from']] <= positions[fix['to']] and not positions[fix['from']] <= positions[fix['after']] <= positions[fix['to']] else "invalid"
+    if fix.get('op') == 'insert':
+        if fix.get('after') not in by_id or not isinstance(fix.get('text'), str):
+            return 'invalid'
+        start = next(i for i, row in enumerate(rows) if row['n'] == fix['after']) + 1
+        following = []
+        for row in rows[start:]:
+            if row.get('kind') in {'heading1', 'heading2'}:
+                break
+            following.append(row['text'])
+        return intent_check.heading_status(fix['text'], '\n'.join(following))
+    if fix.get('op') == 'split':
+        parts = fix.get('parts')
+        if fix.get('line') not in by_id or not isinstance(parts, list) or any(not isinstance(p, str) for p in parts):
+            return 'invalid'
+        return 'ready' if intent_check.split_matches(source, parts) else 'policy_change'
     return "invalid"
 
 
