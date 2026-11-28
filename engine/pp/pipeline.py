@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (analyze_jev, analyze_llm, analyze_stats, budget, config, diagnostics, export, hearing, jev, jev_panel, llm, panel, personas,
-               plan_doc, prompts, react, segment, semantic, selection)
+               plan_doc, prompts, react, segment, semantic, selection, providers)
 
 STAGES = ("segment", "clarity", "panel", "react", "issues", "jev", "alternatives", "review", "analyze", "hearing",
           "debrief", "plan", "export")
@@ -40,7 +40,7 @@ class Run:
     def __init__(self, policy_path: Path, *, n_rep: int = 300, n_aff: int = 100, n_jev: int = 5000, n_alt: int = 1500,
                  workers: int = 8, seed: int = 42, allow_mock: bool = False, run_dir: Path | None = None,
                  pool_uuids: list[str] | None = None, on_stage=None, data_meta: dict | None = None,
-                 limits: budget.Limits | None = None):
+                 limits: budget.Limits | None = None, i_confirm_public: bool = False):
         """`run_dir` replaces runs/<id>/. `pool_uuids` limits the representative and the quantitative panel to those
         people (the respondents of an earlier survey); the affected panel is still searched in the whole source.
         `on_stage(name)` is called as each stage starts."""
@@ -48,12 +48,17 @@ class Run:
         for key in ("id", "title", "kind", "text"):
             if not self.policy.get(key):
                 raise ValueError(f"policy file missing {key!r}")
+        from . import mcp_setup,paid_boundary,providers
+        if not mcp_setup.mock_mode():
+            providers.resolve_config()
+            self.policy['text']=paid_boundary.public_text(self.policy['text'],i_confirm_public)
+            self.policy=paid_boundary.mask_payload(self.policy)
         self.dir = Path(run_dir) if run_dir else config.runs_dir() / self.policy["id"]
         self.pool_uuids, self.on_stage = pool_uuids, on_stage
         self.n_rep, self.n_aff, self.workers, self.seed, self.allow_mock = n_rep, n_aff, workers, seed, allow_mock
         self.n_jev, self.n_alt, self.n_qa = n_jev, n_alt, 600
         from . import provenance
-        limits = limits or budget.Limits()
+        limits = limits or budget.Limits(max_cost_usd=6.25)
         source = data_meta if data_meta is not None else provenance.engine_source()
         inputs = provenance.execution_inputs(self.policy, source,
             {"n_rep": n_rep, "n_aff": n_aff, "n_jev": n_jev, "n_alt": n_alt, "seed": seed,
@@ -99,8 +104,13 @@ class Run:
         keep = set(personas.ids_for_uuids(conn, list(self.pool_uuids), strict=True))
         return {key: kept for key, ids in strata.items() if (kept := [i for i in ids if i in keep])}
 
-    def run(self, force: tuple[str, ...] = (), only: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> Path | None:
-        with self.budget.scope():
+    @providers.frozen_config
+    def run(self, force: tuple[str, ...] = (), only: tuple[str, ...] = (), skip: tuple[str, ...] = (), *, estimate_only=False, plan_id=None) -> Path | None:
+        from . import mcp_setup,research_plans
+        selection={'force':list(force),'only':list(only),'skip':list(skip)}
+        if estimate_only:return research_plans.estimate(self,selection)
+        execution=self.budget.scope() if mcp_setup.mock_mode() else research_plans.consent(self,selection,plan_id)
+        with execution:
             try:
                 return self._run(force, only, skip)
             finally:

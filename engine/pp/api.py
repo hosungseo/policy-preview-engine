@@ -1,7 +1,7 @@
 """Local HTTP adapter. Run one process; keys are headers or process environment only."""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
@@ -20,7 +20,8 @@ class PublicJSONResponse(JSONResponse):
 
 class PolicyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    policy_text: str = Field(min_length=1, max_length=service.MAX_CHARS)
+    policy_text: str | None = Field(default=None, min_length=1, max_length=service.MAX_CHARS)
+    plan_id: str | None = None
     sample: StrictInt = Field(default=service.DEFAULT_SAMPLE, ge=1, le=service.MAX_SAMPLE)
     decision_sample: StrictInt | None = Field(default=None, ge=1, le=5000)
     baseline: dict | None = None
@@ -65,33 +66,38 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         # Do not echo submitted values (including misplaced keys) in validation errors.
-        return PublicJSONResponse(status_code=422, content={"detail": "Invalid request; use policy_text, sample, decision_sample, baseline, seed, i_confirm_public, limits, conditions only. "
+        return PublicJSONResponse(status_code=422, content={"detail": "Invalid request; use plan_id, policy_text, sample, decision_sample, baseline, seed, i_confirm_public, limits, conditions only. "
                                                      "API keys belong in headers or environment variables."})
 
-    @app.post("/estimate")
-    def estimate(body: PolicyRequest):
-        try:
-            return service.estimate(body.policy_text, body.sample, i_confirm_public=body.i_confirm_public,
-                                    limits=body.limits, conditions=body.conditions, decision_sample=body.decision_sample, baseline=body.baseline)
-        except mcp_setup.SetupError as e:
-            raise HTTPException(400, mcp_setup.error_payload(e)['error']) from None
-
-    @app.post("/runs", status_code=202)
-    def start(body: PolicyRequest, x_anthropic_api_key: str | None = Header(default=None),
+    def request_keys(x_anthropic_api_key: str | None = Header(default=None),
               x_typesafe_api_key: str | None = Header(default=None),
               x_openai_api_key: str | None = Header(default=None),
               x_google_api_key: str | None = Header(default=None),
               x_upstage_api_key: str | None = Header(default=None)):
         env = service.Credentials.from_env()
-        keys = service.Credentials(env.anthropic if x_anthropic_api_key is None else x_anthropic_api_key,
+        return service.Credentials(env.anthropic if x_anthropic_api_key is None else x_anthropic_api_key,
                                    env.typesafe if x_typesafe_api_key is None else x_typesafe_api_key,
                                    env.openai if x_openai_api_key is None else x_openai_api_key,
                                    env.gemini if x_google_api_key is None else x_google_api_key,
                                    env.upstage if x_upstage_api_key is None else x_upstage_api_key,
                                    env.local)
+
+    @app.post("/estimate")
+    def estimate(body: PolicyRequest, keys=Depends(request_keys)):
         try:
-            return jobs.start(body.policy_text, body.sample, body.seed, keys, body.i_confirm_public,
-                              body.limits, body.conditions, body.decision_sample, body.baseline)
+            with service.use_credentials(keys):
+                return jobs.estimate(body.policy_text, body.sample, body.seed, i_confirm_public=body.i_confirm_public,
+                                     limits=body.limits, conditions=body.conditions, decision_sample=body.decision_sample, baseline=body.baseline)
+        except mcp_setup.SetupError as e:
+            raise HTTPException(400, mcp_setup.error_payload(e)['error']) from None
+
+    @app.post("/runs", status_code=202)
+    def start(body: PolicyRequest, keys=Depends(request_keys)):
+        try:
+            if not body.plan_id and not mcp_setup.mock_mode():raise mcp_setup.SetupError('estimate_required')
+            with service.use_credentials(keys):
+                return jobs.start_planned(plan_id=body.plan_id,policy_text=body.policy_text,
+                    **{key:getattr(body,key) for key in body.model_fields_set if key not in {'policy_text','plan_id'}})
         except mcp_setup.SetupError as e:
             raise HTTPException(400, mcp_setup.error_payload(e)['error']) from None
 

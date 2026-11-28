@@ -34,6 +34,7 @@ class Jobs(ReviewExperience, RunExperience):
     def start(self, policy_text: str, sample: int = service.DEFAULT_SAMPLE, seed: int = 42,
               credentials: service.Credentials | None = None, i_confirm_public: bool = False, limits=None,
               conditions=None, decision_sample=None, baseline=None) -> dict:
+        if not mcp_setup.mock_mode():raise mcp_setup.SetupError('estimate_required')
         service.validate(policy_text, sample, seed, i_confirm_public)
         limits = service.normalize_limits(limits)
         service.normalize_conditions(conditions)

@@ -371,9 +371,11 @@ class SeriesRun:
         return series_analyze.tenure_overall({u: {"tenure": src[u]["tenure"]} for u in people if u in src})
 
     def run(self, only: tuple[str, ...] = (), export: bool = True) -> Path | None:
-        from . import budget
+        from . import budget, mcp_setup
+        if jev.provider() != "mock":
+            raise mcp_setup.SetupError("feature_disabled", "유료 시리즈는 v1에서 꺼져 있습니다. 견적·동의 경로가 필요합니다.")
         ledger = budget.Budget(budget.Limits(max_cost_usd=None, max_concurrency=self.workers),
-                               self.dir / "budget.json", account_deep=True)
+                               self.dir / "budget.json", account_deep=False)
         with ledger.scope():
             self.stage_tenure()
             self.stage_measures(tuple(only))

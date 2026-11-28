@@ -12,6 +12,9 @@ def _read(path):
 
 
 def compare_runs(parent: Path, policy: Path, destination: Path, *, question: str, repeats=3, workers=8, limits=None):
+    from . import mcp_setup
+    if not mcp_setup.mock_mode():
+        raise mcp_setup.SetupError("feature_disabled", "유료 비교는 v1에서 꺼져 있습니다. 견적·동의 경로가 필요합니다.")
     if not question.strip():
         raise ValueError("comparison requires the same explicit question for both versions")
     if not 2 <= repeats <= 10:

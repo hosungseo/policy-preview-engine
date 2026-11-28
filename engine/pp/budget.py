@@ -188,6 +188,38 @@ class Budget:
 
     @contextmanager
     def scope(self):
+        from . import mcp_setup,monthly
+        if not self.account_deep or mcp_setup.mock_mode():
+            with self._scope():yield self
+            return
+        if self.entries:
+            raise mcp_setup.SetupError('estimate_required','심층 유료 재실행은 새 견적과 새 실행 폴더가 필요합니다.')
+        if self.limits.max_cost_usd is None:
+            raise mcp_setup.SetupError('estimate_required')
+        from hashlib import sha256
+        from uuid import uuid4
+        original=self.path
+        case_id='deep_'+(sha256(str(original.resolve()).encode()).hexdigest()[:24] if original else uuid4().hex)
+        reservation=monthly.reserve('deep',self.limits.max_cost_usd,case_id=case_id)
+        self.path=reservation.path
+        self.journal=self.path.with_suffix('.attempts.jsonl')
+        self.lock_handle=reservation.handle
+        self.monthly_reserved=True
+        try:
+            with self._scope():yield self
+        finally:
+            try:
+                monthly.settle(reservation,self.snapshot())
+                if original is not None:monthly._write(original,self.snapshot())
+            finally:
+                reservation.close()
+                self.monthly_reserved=False
+                self.path=original
+                self.journal=original.with_suffix('.attempts.jsonl') if original else None
+                self.lock_handle=None
+
+    @contextmanager
+    def _scope(self):
         from .filelock_util import lock_file, unlock_file
         handle = self.lock_handle
         owns_handle = handle is None and self.path is not None
@@ -211,12 +243,7 @@ class Budget:
             try:
                 yield self
             finally:
-                try:
-                    self._summary()
-                finally:
-                    if self.account_deep:
-                        from . import monthly
-                        monthly.record_deep(self)
+                self._summary()
         finally:
             if token is not None:
                 _current.reset(token)

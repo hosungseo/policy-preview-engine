@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--only", nargs="*", default=[], choices=pipeline.STAGES)
     run.add_argument("--allow-mock", action="store_true")
     run.add_argument("--run-dir", type=Path, help="separate folder for changed inputs")
+    run.add_argument('--estimate-only',action='store_true',help='write a local research quote without dispatch')
+    run.add_argument('--plan-id',help='consent to the matching local research quote')
+    run.add_argument('--i-confirm-public',action='store_true')
     cmp = sub.add_parser("compare", help="repeat both policy versions with frozen personas and one question")
     cmp.add_argument("parent", type=Path)
     cmp.add_argument("policy", type=Path)
@@ -43,7 +46,7 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument("--max-output-tokens", type=int, default=16_384)
         command.add_argument("--max-retries", type=int, default=2)
         command.add_argument("--max-concurrency", type=int, default=8)
-        command.add_argument("--max-cost-usd", type=float, default=10.0)
+        command.add_argument("--max-cost-usd", type=float, default=6.25)
         command.add_argument("--unknown-cost", action="store_true", help="use call limits when billing cannot be bounded")
     ser = sub.add_parser("series", help="run a Jev-only policy series (resumes)")
     ser.add_argument("series", type=Path)
@@ -65,6 +68,10 @@ def main(argv: list[str] | None = None) -> None:
     again.add_argument("run_id")
     again.add_argument("--allow-mock", action="store_true")
     args = parser.parse_args(argv)
+    if args.cmd in ('compare','series'):
+        from . import mcp_setup
+        if not mcp_setup.mock_mode():
+            raise mcp_setup.SetupError('feature_disabled','유료 연구 비교·연속 실행은 v1에서 꺼져 있습니다. 견적 가능한 run 또는 MCP 경로를 이용하세요.')
     if args.cmd in ("run", "compare"):
         limits = budget.Limits(args.max_calls, args.max_output_tokens, args.max_retries, args.max_concurrency,
                                None if args.unknown_cost else args.max_cost_usd)
@@ -79,8 +86,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "run":
         job = pipeline.Run(args.policy, n_rep=args.n_rep, n_aff=args.n_aff, n_jev=args.n_jev, n_alt=args.n_alt,
                            workers=args.workers,
-                           seed=args.seed, allow_mock=args.allow_mock, run_dir=args.run_dir, limits=limits)
-        dest = job.run(force=tuple(args.force), only=tuple(args.only))
+                           i_confirm_public=args.i_confirm_public, seed=args.seed, allow_mock=args.allow_mock, run_dir=args.run_dir, limits=limits)
+        dest = job.run(force=tuple(args.force), only=tuple(args.only),estimate_only=args.estimate_only,plan_id=args.plan_id)
+        if args.estimate_only:
+            print(json.dumps(dest,ensure_ascii=False,indent=2))
+            return
         if dest:
             print(f"exported {dest}")
     elif args.cmd == "compare":

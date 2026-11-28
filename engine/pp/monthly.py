@@ -224,7 +224,7 @@ def reserve(kind, usd, *, case_id=None, run_id=None):
         return None
     caps = settings()
     run_id = run_id or uuid4().hex
-    if kind not in {"ask", "review", "law_check", "reask"} or not re.fullmatch(r"[a-f0-9]{32}", run_id):
+    if kind not in {"ask", "review", "law_check", "reask", "deep"} or not re.fullmatch(r"[a-f0-9]{32}", run_id):
         raise _unavailable()
     with _locked():
         docs = _documents()
