@@ -1,0 +1,106 @@
+{
+  "example": "subway-free-ride",
+  "mode": "archived",
+  "cards": [
+    {
+      "groups": [
+        "60대",
+        "70세 이상",
+        "단순노무 종사자"
+      ],
+      "why_ask": "무임에서 할인으로 바뀔 때 생활비·이동 부담이 생길 가능성을 현장에서 확인해야 합니다.",
+      "questions": [
+        "무임에서 할인으로 바뀌면 평소 이동과 생활비에 어떤 변화가 생기나요?"
+      ],
+      "contact_hints": [
+        "경로당·노인복지관 · 경로당·마을 모임 방문 청취"
+      ]
+    },
+    {
+      "groups": [
+        "전문가 및 관련 종사자",
+        "50대",
+        "수도권"
+      ],
+      "why_ask": "정책 취지는 이해하나 65~69세 사각지대, 기초연금 미수급자, 저소득층 배제 등 세부 형평성 문제를 지적한다.",
+      "questions": [
+        "무임 대상에서 빠지는 기간이나 기초연금 수급 여부에 따라 지원이 비는 경우는 무엇인가요?"
+      ],
+      "contact_hints": [
+        "해당 집단의 찾아갈 곳 자료 없음"
+      ]
+    },
+    {
+      "groups": [
+        "호남권",
+        "강원",
+        "장치·기계 조작 및 조립 종사자"
+      ],
+      "why_ask": "도시철도가 없는 지역에서 버스 지원이 이동에 도움이 될지 현장에서 확인해야 합니다.",
+      "questions": [
+        "도시철도가 없는 지역에서 평소 어떤 교통편을 이용하고, 버스 지원은 어디에 필요한가요?"
+      ],
+      "contact_hints": [
+        "해당 집단의 찾아갈 곳 자료 없음"
+      ]
+    }
+  ],
+  "overall": {
+    "n": 5000,
+    "rates": {
+      "support": 0.4693,
+      "oppose": 0.1718,
+      "unknown": 0.3588
+    },
+    "variability": {
+      "available": false,
+      "width_pp": null,
+      "control_pp": null,
+      "order_pp": null,
+      "unstable": false,
+      "notice": "보관된 반복·배치·쟁점 순서 지표는 전체 찬반의 대조 문장·선택지 순서 흔들림 측정값이 아닙니다."
+    }
+  },
+  "attribution": {
+    "schema": "pp-attribution-v1",
+    "notice": "합성 인물: NVIDIA, Nemotron-Personas-Korea (https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), 원본 revision 기록 없음. 이 프로젝트가 가공했습니다. 100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색). 인물 서술을 줄이고 속성 줄과 함께 프로필 문장으로 다시 엮었습니다. 가구 유형·나이 같은 값을 집계용 묶음 이름(예: 연령대, ‘배우자 없이 자녀와 거주’)으로 나눴습니다. AI 판단·문장 모델이 이 인물이라고 가정하고 낸 답과 문장을 붙였습니다. 실존 인물이 아닙니다. 답과 문장은 AI 모델의 추정이며 실제 여론이 아닙니다. 파일별 출처: https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md",
+    "sources": [
+      {
+        "role": "synthetic_personas",
+        "provider": "NVIDIA",
+        "name": "Nemotron-Personas-Korea",
+        "repo": "nvidia/Nemotron-Personas-Korea",
+        "url": "https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea",
+        "license": "CC BY 4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "source_revision": null,
+        "revision_status": "unknown",
+        "revision_evidence": null,
+        "modified": true,
+        "changes": [
+          "100만 명 원본에서 일부 인물만 골랐습니다(시도 × 연령대 × 성별 비율 또는 정책 조건 검색).",
+          "인물 서술을 줄이고 속성 줄과 함께 프로필 문장으로 다시 엮었습니다.",
+          "가구 유형·나이 같은 값을 집계용 묶음 이름(예: 연령대, ‘배우자 없이 자녀와 거주’)으로 나눴습니다.",
+          "AI 판단·문장 모델이 이 인물이라고 가정하고 낸 답과 문장을 붙였습니다."
+        ],
+        "synthetic": true,
+        "note": "공공 통계 분포로 만든 합성 인물이며 실존 인물이 아닙니다."
+      },
+      {
+        "role": "generated",
+        "provider": "policy-preview-engine",
+        "name": "이 프로젝트가 만든 결과",
+        "url": "https://github.com/hosungseo/policy-preview-engine",
+        "license": "Apache-2.0",
+        "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "modified": false,
+        "changes": [],
+        "note": "판단·문장 모델이 합성 인물이라고 가정하고 낸 추정입니다. 실제 사람의 응답이나 여론이 아닙니다."
+      }
+    ],
+    "details": "https://github.com/hosungseo/policy-preview-engine/blob/main/data/SOURCES.md"
+  },
+  "slice_text": "실제 사람 응답 0명이며 합성 인물의 답은 실제 여론이 아닙니다. 이 도구는 여론조사나 공청회를 대신하지 않습니다. 발표 전 비공개 문안이나 개인정보는 입력하지 말고, 공개·가상 문안으로 먼저 만날 집단과 물어볼 질문을 고르는 데 쓰세요.\n미리 실행한 보관 결과(0원 열람)입니다. 새로 분석한 현재 값이 아닙니다.\n[대표 패널] 60대: 합성 인물 893명 중 찬성 쪽 39% · 반대·유보 61% (전체 대비 찬성 쪽 -8%p) (흔들림 폭 미측정)\n이 집단에서 이유를 적은 합성 인물 56명의 말(문장 모델이라 한쪽으로 쏠릴 수 있음 · 실제 사람의 말 아님):\n1. 올해 66살인데 내년부터 바로 무임승차를 못 받는다니, 참 이상하더라고요. 그나저나 도시철도를 타야 할 일이 잘 없는데, 이 문제보다는 시골 버스 지원이 더 실질적인 게 아닐까 싶습니다.\n2. 내년이면 66세가 되는데 무임을 못 받고 반값을 내야 한다니 억울하지요. 지금까지 열심히 살아온 사람들을 어느 날부터 달라고 나눌 건지 모르겠어요.\n3. 내가 내년에 70이 되는데, 66부터 못 타다니요. 지금까지 해온 일이 많은데 갑자기 돈을 내야 한다는 게 섭섭하긴 합니다.\n규칙 검사로 제외한 이유: 6개(인용에서 제외).\n이유 표본 56명: 문장 모델의 목소리 참고로만 읽으세요. 숫자 칸의 인원과는 다릅니다.",
+  "model_calls": 0,
+  "cost_usd": 0
+}

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using this metadata."
+title: "백번 미리 묻다 (Policy Preview)"
+type: software
+authors:
+  - family-names: Seo
+    given-names: Hosung
+repository-code: "https://github.com/hosungseo/policy-preview-engine"
+url: "https://github.com/hosungseo/policy-preview-engine"
+license: Apache-2.0
+version: 1.0.0
