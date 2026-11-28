@@ -139,12 +139,23 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
                       "분포 판단과 이유 수집 비용을 분리했으며 선택적 Jev 명료성 점검 비용은 포함하지 않습니다."})
 
 
-def review_policy(version, lenses, limits, reservation=None):
-    from . import review_lenses
-    if not mcp_setup.mock_mode():
-        raise mcp_setup.SetupError("feature_disabled")
-    with _paid_run("review", {"limits": limits, "case_id": version["case_id"]}, reservation=reservation):
-        return review_lenses.run(version, lenses, limits)
+def review_policy(version, lenses, limits, reservation=None, credentials=None, public_check=None):
+    from . import case, fixes, review_lenses
+    if public_check is None:
+        with case.locked(version["id"]) as record:
+            public_check = record.confirmations(version["id"])
+    public_check = fixes.public_check(public_check)
+    validate(version["text"], i_confirm_public=public_check["i_confirm_public"])
+    credentials = credentials or Credentials.from_env()
+    mcp_setup.preflight(credentials, kind="review")
+    # Jobs retains its adopted handle until the review artifact is durable.
+    with _paid_run("review", {"limits": limits, "case_id": version["case_id"]}, reservation=reservation,
+                   release_lock=reservation is None) as ledger:
+        with mcp_setup.model_transport(credentials, _api_transport, system_rules=public_rules.SYSTEM_RULES_REVIEW):
+            result = review_lenses.run(version, lenses, normalize_limits(limits))
+    if getattr(ledger, "settlement_warning", None):
+        result["budget"]["settlement_warning"] = ledger.settlement_warning
+    return result
 
 
 def _api_transport(credentials: Credentials):
@@ -337,7 +348,7 @@ def run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 42
 
 
 @contextmanager
-def _paid_run(kind, settings, reservation=None):
+def _paid_run(kind, settings, reservation=None, *, release_lock=True):
     """One accounting boundary for public execution, including failure and cancellation."""
     from . import monthly
     limits = normalize_limits(settings.get("limits"))
@@ -365,7 +376,8 @@ def _paid_run(kind, settings, reservation=None):
                     if failure is not None:
                         failure.budget_snapshot["settlement_warning"] = warning
             finally:
-                reservation.close()
+                if release_lock:
+                    reservation.close()
 
 
 def model_prices():

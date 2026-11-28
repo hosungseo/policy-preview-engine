@@ -198,6 +198,8 @@ def review_response(data, index=None):
                  f"예상 {data['estimated_cost_krw']['mid']}원 · 예약 {data['reservation_krw']}원",
                  "보내는 곳: " + " · ".join(data["destinations"]),
                  f"보내기 전 가린 항목 {sum(data['masked'].values())}개", mcp_copy.REVIEW_LEGAL_NOTICE]
+        if data.get("transfer_notice"):
+            head.append(data["transfer_notice"])
         following = mcp_copy.REVIEW_NEXT["estimate"]
         for scope, label in (("case", "이번 건"), ("month", "이번 달")):
             cap = data.get("cap_check", {}).get(scope)
@@ -209,6 +211,10 @@ def review_response(data, index=None):
                  f"검토 숫자: 막아야 할 것 {counts['block']}건 · 고치면 좋은 것 {counts['fix']}건 · 있으면 좋은 것 {counts['nice']}건",
                  f"인용이 원문과 달라 뺀 지적 {data['dropped']['quote_mismatch']}건 · 겹친 지적 {data['merged']}건 합침",
                  f"보내기 전 가린 항목 {sum(data['masked'].values())}개"]
+        if data['dropped'].get('safety'):
+            head.append(f"안전 검사로 제외한 문장·고칠 문구 {data['dropped']['safety']}건")
+        if data.get('budget', {}).get('settlement_warning'):
+            head.append(data['budget']['settlement_warning'])
         if data["status"] == "incomplete" or data["scope"] == "partial":
             following = mcp_copy.REVIEW_NEXT["incomplete"]
         elif index and index["state"]["stop"] == "may_stop" and index["state"]["latest_version"] == data["version_id"]:

@@ -131,7 +131,7 @@ def test_error_and_progress_contracts():
             assert state["stage_label"] and state["progress"]["total_stages"] == len(stages)
 
 
-def test_review_preflight_needs_no_panel_and_real_execution_stays_closed(offline_env, monkeypatch):
+def test_review_preflight_needs_no_panel_but_real_start_needs_key(offline_env, monkeypatch):
     monkeypatch.delenv("PP_LLM_PROVIDER")
     monkeypatch.setattr(mcp_setup, "panel_ready", lambda: False)
     # Request-local fake credential never enters a plan or artifact.
@@ -144,7 +144,7 @@ def test_review_preflight_needs_no_panel_and_real_execution_stays_closed(offline
         quote = jobs.estimate(POLICY, kind="review", public_check=PUBLIC)
         with pytest.raises(mcp_setup.SetupError) as caught:
             jobs.start_planned(plan_id=quote["plan_id"])
-        assert caught.value.code == "feature_disabled"
+        assert caught.value.code == "missing_model_key"
         assert not (Path(os.environ["PP_DATA_DIR"]) / "ledger").exists()
     finally:
         jobs.close()

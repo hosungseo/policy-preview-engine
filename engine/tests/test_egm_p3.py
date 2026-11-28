@@ -18,6 +18,7 @@ from test_egm_mock_e2e import PUBLIC, connection
 POLICY = ('가상 접수 안내\n접수 마감은 2026년 12월 1일 17:30입니다.\n'
           '신청서는 창구에 제출하여 주시기 바랍니다.\n접수 건수는 20건입니다.\n'
           '휴대전화 010-1234-5678\n개인 메일 citizen@example.org')
+API_TRANSPORT = service._api_transport
 
 
 def finding(**changes):
@@ -257,3 +258,116 @@ def test_real_review_safety_is_always_on_even_optional_gate_off(real_fake, monke
         assert any('문장 끝을 짧게' in f['problem'] for f in result['findings'])
     finally:
         jobs.close()
+
+
+def test_real_anthropic_adapter_uses_fixed_endpoint_and_task_cap(real_fake, monkeypatch):
+    requests = []
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self):
+            return json.dumps({'content': [{'type': 'text', 'text': json.dumps({'findings': [finding()]})}],
+                               'usage': {'input_tokens': 100, 'output_tokens': 100}}).encode()
+    def fake(request, **kwargs):
+        requests.append((request.full_url, json.loads(request.data), dict(request.header_items())))
+        return Response()
+    monkeypatch.setattr(service, '_api_transport', API_TRANSPORT)
+    monkeypatch.setattr(service.urllib.request, 'urlopen', fake)
+    jobs = Jobs()
+    try:
+        result = wait(jobs, jobs.start_planned(plan_id=jobs.estimate(POLICY, kind='review', public_check=PUBLIC)['plan_id']))
+        assert result['status'] == 'completed' and len(requests) == 5
+        for url, body, headers in requests:
+            assert url == 'https://api.anthropic.com/v1/messages'
+            assert body['model'] == service.MODEL and body['max_tokens'] == 3000
+            assert headers['X-api-key'] == ''
+            assert '010-1234-5678' not in json.dumps(body) and 'citizen@example.org' not in json.dumps(body)
+            assert public_rules.SYSTEM_RULES_REVIEW in body['system']
+    finally:
+        jobs.close()
+
+
+def test_masked_citation_is_verified_then_restored_only_locally(real_fake):
+    calls, responses = real_fake
+    responses.append({'findings': [finding(spans=[dict(start='L005', end='L005', quote='휴대전화 ⟦휴대전화1⟧')],
+                                                    fix={'op': 'none'})]})
+    jobs = Jobs()
+    try:
+        result = wait(jobs, jobs.start_planned(plan_id=jobs.estimate(POLICY, kind='review', public_check=PUBLIC)['plan_id']))
+        assert any('010-1234-5678' in span['quote'] for f in result['findings'] for span in f['spans'])
+        assert all('010-1234-5678' not in c['prompt'] for c in calls)
+        assert 'mapping' not in case.load(result['id'])
+    finally:
+        jobs.close()
+
+
+def test_real_stdio_protocol_without_keys_or_panel(real_fake, tmp_path):
+    script = tmp_path / 'fake_anthropic_server.py'
+    response = json.dumps({'findings': [finding()]}, ensure_ascii=False)
+    script.write_text(
+        'import socket\n'
+        'def forbidden(*a, **kw): raise AssertionError("external network forbidden")\n'
+        'socket.socket.connect = forbidden\nsocket.create_connection = forbidden\n'
+        'from pp import budget, service\n'
+        'service.Credentials.require = lambda self: None\n'
+        'def fake(task, system, prompt, model, timeout):\n'
+        '    budget.record_usage({"input_tokens":100,"output_tokens":100})\n'
+        f'    return {response!r}\n'
+        'service._api_transport = lambda credentials: fake\n'
+        'from pp.mcp import main\nmain()\n')
+    async def run():
+        async with connection(script) as session:
+            setup = (await session.call_tool('check_setup', {})).structuredContent
+            assert setup['mode'] == 'real' and not setup['panel']['available']
+            assert setup['review']['execution_available'] and not setup['keys']['anthropic_present']
+            quote = (await session.call_tool('estimate', dict(kind='review', policy_text=POLICY, public_check=PUBLIC))).structuredContent
+            started = (await session.call_tool('start_run', {'plan_id': quote['plan_id']})).structuredContent
+            assert started['status'] == 'queued' and started['mode'] == 'real'
+            async with asyncio.timeout(15):
+                while True:
+                    response = await session.call_tool('get_run', {'id': started['id'], 'view': 'full'})
+                    state = response.structuredContent
+                    if state['status'] in {'completed', 'failed'}:
+                        assert not response.isError and state['status'] == 'completed', state
+                        assert state['result']['full_pass']
+                        assert state['summary']['text'].splitlines()[-1].startswith('다음 할 일:')
+                        assert state['result']['budget']['cost_usd'] == pytest.approx(.003)
+                        return
+                    await asyncio.sleep(.005)
+    asyncio.run(run())
+
+
+def test_completed_ledger_pending_entry_recovers_after_artifact_failure(real_fake, monkeypatch):
+    original = case.Record.put
+    def fail(self, artifact):
+        if artifact.get('schema') == 'pp.review/1':
+            raise OSError('disk full')
+        return original(self, artifact)
+    monkeypatch.setattr(case.Record, 'put', fail)
+    jobs = Jobs()
+    try:
+        started = jobs.start_planned(plan_id=jobs.estimate(POLICY, kind='review', public_check=PUBLIC)['plan_id'])
+        deadline = time.monotonic() + 10
+        while jobs.get(started['id'])['status'] not in {'completed', 'failed'} and time.monotonic() < deadline:
+            threading.Event().wait(.005)
+        assert jobs.get(started['id'])['status'] == 'failed'
+        assert monthly.status()['this_month']['reserved_krw'] == 0 and not jobs._run_locks
+        assert case.load(started['case_id'])['pending_runs'] == []
+    finally:
+        jobs.close()
+
+
+def test_stale_completed_pending_run_is_removed_only_after_run_lock_released(real_fake):
+    cid, vid = case.create(POLICY, PUBLIC)
+    r = monthly.reserve('review', .1, case_id=cid)
+    try:
+        with case.locked(cid) as record:
+            record.data['pending_runs'].append(dict(run_id=r.run_id, version_id=vid, kind='review', pid=os.getpid()))
+        assert monthly.settle(r, {'cost_usd': .001})
+        assert len(case.load(cid)['pending_runs']) == 1
+        r.close()  # models death after settlement but before artifact persistence
+        assert case.load(cid)['pending_runs'] == []
+    finally:
+        r.close()

@@ -56,7 +56,7 @@ def test_review_quote_uses_numbered_masked_payload_and_shared_bounds():
     with budget.use_prices({"llm": (1, 5)}):
         quote, settings = review_experience.estimate(POLICY, public_check=PUBLIC)
     masked, _, _ = review_experience.pii_mask.mask("\n".join(r["n"] + "|" + r["text"] for r in review_experience.lines.split(POLICY)))
-    costs = [budget.call_reservation("review_lens", [system + review_experience.public_rules.SYSTEM_RULES, prompt], (1, 5), limits=service.normalize_limits(settings["limits"]))
+    costs = [budget.call_reservation("review_lens", [system + review_experience.public_rules.SYSTEM_RULES_REVIEW, prompt], (1, 5), limits=service.normalize_limits(settings["limits"]))
              for system, prompt in [prompts.review_lens(l, masked) for l in settings["lenses"]]]
     high = math.ceil((sum(costs) + 2 * max(costs)) * 10000) / 10000
     assert quote["estimated_cost_usd"]["high"] == high
@@ -158,7 +158,7 @@ def test_enqueue_failure_refunds_and_unbinds(monkeypatch):
 
 @pytest.mark.parametrize("concurrency", [1, 8])
 def test_second_round_three_versions_complete_with_refunds(monkeypatch, concurrency):
-    # Exercise the accounting boundary directly: public real review remains disabled until P3.
+    # Exercise the accounting boundary directly; public execution separately requires a key.
     monkeypatch.setattr(llm.time, "sleep", lambda _: None)
     cid, version = case.create(POLICY, PUBLIC)
     totals = []
@@ -179,7 +179,7 @@ def test_second_round_three_versions_complete_with_refunds(monkeypatch, concurre
                 retry = prompt in retry_prompts and counts[prompt] == 1
             return "bad JSON" if retry else "{}"
         with service._paid_run("review", {"case_id": cid, "limits": service.normalize_limits(settings["limits"])}) as ledger:
-            with llm.use_transport(fake, system_rules=review_experience.public_rules.SYSTEM_RULES, provider_name="fake"), budget.ThreadPoolExecutor(max_workers=concurrency) as pool:
+            with llm.use_transport(fake, system_rules=review_experience.public_rules.SYSTEM_RULES_REVIEW, provider_name="fake"), budget.ThreadPoolExecutor(max_workers=concurrency) as pool:
                 assert list(pool.map(lambda p: llm.complete_json("review_lens", *p, model="fake", retries=1), payloads)) == [{}] * 5
             assert ledger.snapshot()["calls"] == 7
         entry = entries()[-1]
@@ -198,7 +198,7 @@ def test_second_round_three_versions_complete_with_refunds(monkeypatch, concurre
         quote = jobs.estimate(kind="review", from_id=version)
         with pytest.raises(mcp_setup.SetupError) as err:
             jobs.start_planned(plan_id=quote["plan_id"])
-        assert err.value.code == "feature_disabled"
+        assert err.value.code == "missing_model_key"
     finally:
         jobs.close()
 

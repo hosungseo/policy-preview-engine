@@ -1,4 +1,4 @@
-"""MCP review workflow; real execution remains closed until P3."""
+"""MCP review workflow with reserved, independent Anthropic or mock execution."""
 from copy import deepcopy
 from dataclasses import asdict
 import json
@@ -34,7 +34,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     rate = (0, 0) if mock else service.model_prices()["llm"]
     numbered = "\n".join(row["n"] + "|" + row["text"] for row in lines.split(policy_text))
     masked_text, masked, _ = pii_mask.mask(numbered)
-    payloads = [[system + ("" if mock else public_rules.SYSTEM_RULES_REVIEW), prompt]
+    payloads = [[system + public_rules.SYSTEM_RULES_REVIEW, prompt]
                 for system, prompt in (prompts.review_lens(lens, masked_text) for lens in requested)]
     bounds = [budget.call_reservation("review_lens", payload, rate, limits=budget.Limits(**normalized)) for payload in payloads]
     high = math.ceil((math.fsum(bounds) + max(2, math.ceil(len(bounds) * .2)) * max(bounds)) * 10000) / 10000
@@ -45,7 +45,8 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     quote = dict(kind="review", mode="mock" if mock else "real", estimated_cost_usd=dict(low=mid / 2, mid=mid, high=high),
                  estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 120), masked=masked,
                  destinations=["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
-                 requires_consent=not mock, budget_limits=normalized,
+                 requires_consent=not mock, budget_limits=normalized, model="mock" if mock else service.MODEL,
+                 transfer_notice="" if mock else "개인정보가 담긴 문안을 해외 서버로 보내면 개인정보 보호법 제28조의8(국외 이전) 요건이 따릅니다. 공무원 성명·직위 외 개인정보는 넣지 마세요.",
                  **({"cap_check": {"mode": "mock_bypass"}, "trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
     monthly.quote(quote, high, case.identity(from_id)[0] if from_id else None)
     settings = dict(kind="review", policy_text=policy_text if from_id is None else None, from_id=from_id,
@@ -68,39 +69,56 @@ class ReviewExperience:
         return summary_card.review_response(quote)
 
     def start_review(self, plan_id, settings):
-        # Called under Jobs._lock, then the case lock; the worker follows the same order.
-        if not mcp_setup.mock_mode():
-            raise mcp_setup.SetupError("feature_disabled")
+        # Called under Jobs._lock, then case -> ledger -> adopted run lock.
+        credentials = service.Credentials.from_env()
+        mcp_setup.preflight(credentials, kind="review")
+        if settings["prompt_hash"] != prompts.review_fingerprint():
+            raise service.RequestError("검토 지시문이 바뀌었습니다. 다시 견적을 확인하세요.")
         run_id = uuid4().hex
         version_id = settings["from_id"]
         if version_id is None:
             _, version_id = case.create(settings["policy_text"], settings["public_check"])
-        with case.locked(version_id) as record:
-            case.check_mode(record)
-            record.check_review(version_id)
-            record.data["pending_runs"].append(dict(run_id=run_id, kind="review", version_id=version_id, pid=os.getpid(), at=case.now()))
-        initial = dict(id=run_id, kind="review", case_id=case.identity(version_id)[0], version_id=version_id, status="queued", mode="mock",
-                       trial_notice=mcp_setup.TRIAL_NOTICE, estimate=self._plans.items[plan_id]["quote"])
-        initial = summary_card.review_response(initial)
-        self._runs[run_id] = initial
-        self._plans.items[plan_id]["run_id"] = run_id
+        reservation = None
         try:
-            self._pool.submit(self._run_review, run_id, version_id, deepcopy(settings))
-        except Exception:
             with case.locked(version_id) as record:
-                record.data["pending_runs"] = [r for r in record.data["pending_runs"] if r["run_id"] != run_id]
-            self._runs.pop(run_id, None)
-            self._plans.items[plan_id]["run_id"] = None
+                case.check_mode(record)
+                record.check_review(version_id)
+                confirmation = record.confirmations(version_id)
+                service.validate(record.artifact(version_id, "v")["text"], i_confirm_public=confirmation["i_confirm_public"])
+                reservation = monthly.reserve("review", settings["limits"]["max_cost_usd"], case_id=record.data["id"], run_id=run_id)
+                if reservation:
+                    self._run_locks[run_id] = reservation.handle
+                record.data["pending_runs"].append(dict(run_id=run_id, kind="review", version_id=version_id, pid=os.getpid(), at=case.now()))
+            mock = mcp_setup.mock_mode()
+            initial = dict(id=run_id, kind="review", case_id=case.identity(version_id)[0], version_id=version_id,
+                           status="queued", mode="mock" if mock else "real", estimate=self._plans.items[plan_id]["quote"],
+                           **({"trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
+            initial = summary_card.review_response(initial)
+            self._runs[run_id] = initial
+            self._plans.items[plan_id]["run_id"] = run_id
+            self._pool.submit(self._run_review, run_id, version_id, deepcopy(settings), reservation, credentials)
+            return public_rules.envelope(deepcopy(initial))
+        except BaseException:
+            try:
+                with case.locked(version_id) as record:
+                    record.data["pending_runs"] = [r for r in record.data["pending_runs"] if r["run_id"] != run_id]
+                    self._enqueue_failed(run_id, reservation)
+            finally:
+                if reservation and not reservation.handle.closed:
+                    self._enqueue_failed(run_id, reservation)
+                self._plans.items[plan_id]["run_id"] = None
             raise
-        return public_rules.envelope(deepcopy(initial))
 
-    def _run_review(self, run_id, version_id, settings):
+    def _run_review(self, run_id, version_id, settings, reservation=None, credentials=None):
         with self._lock:
             self._runs[run_id].update(status="running", stage="preparing")
             self._started_at[run_id] = monotonic()
         try:
+            if settings["prompt_hash"] != prompts.review_fingerprint():
+                raise service.RequestError("검토 지시문이 바뀌었습니다. 다시 견적을 확인하세요.")
             with run_progress.track(lambda stage: self._stage(run_id, stage)):
-                result = service.review_policy(case.load(version_id), settings["lenses"], service.normalize_limits(settings["limits"]))
+                result = service.review_policy(case.load(version_id), settings["lenses"], service.normalize_limits(settings["limits"]),
+                                               reservation=reservation, credentials=credentials, public_check=settings["public_check"])
             with self._lock, case.locked(version_id) as record:
                 result.update(id=f"{record.data['id']}.rev{len(record.data['reviews']) + 1}", case_id=record.data["id"], version_id=version_id, run_id=run_id)
                 number = max((r["number_range"][1] for r in record.data["reviews"] if r["version_id"] == version_id), default=0)
@@ -121,8 +139,22 @@ class ReviewExperience:
         except Exception as exc:
             with self._lock:
                 self._runs[run_id].update(status="failed", **mcp_setup.error_payload(exc))
+                if hasattr(exc, "budget_snapshot"):
+                    self._runs[run_id]["budget"] = exc.budget_snapshot
                 with case.locked(version_id) as record:
                     record.data["pending_runs"] = [r for r in record.data["pending_runs"] if r["run_id"] != run_id]
+
+        finally:
+            # A preflight/fingerprint failure may happen before the service owns accounting.
+            if reservation and not reservation.handle.closed:
+                try:
+                    journal = reservation.path.with_suffix(".attempts.jsonl")
+                    if journal.exists() and journal.stat().st_size == 0:
+                        monthly.settle(reservation, {"cost_usd": 0, "attempts": []})
+                finally:
+                    reservation.close()
+            with self._lock:
+                self._run_locks.pop(run_id, None)
 
     def apply_fixes(self, review_id, accept=None, reject=None, edited_text=None, redo_from=None, public_check=None):
         result = fixes.apply_fixes(review_id, accept, reject, edited_text, redo_from, public_check)

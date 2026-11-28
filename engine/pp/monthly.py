@@ -189,8 +189,27 @@ def case_snapshot(case_id):
         return None
     totals = _totals(rows)
     return (dict(settled_krw=totals["settled"], reserved_krw=totals["reserved"]),
-            {e["run_id"] for e in rows if e["status"] in {"settled_journal", "settled_late"}
-             or e.get("settle_reason") == "enqueue_failed"})
+            {e["run_id"] for e in rows if e["status"] != "reserved" and not _run_active(e["run_id"])})
+
+
+def _run_active(run_id):
+    path = _root() / "runs" / (run_id + ".json")
+    local = _held.get(str(path.resolve()))
+    if local is not None and not local.closed:
+        return True
+    try:
+        handle = path.with_suffix(".lock").open("r+")
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # Never discard pending work when its lock cannot be checked.
+    with handle:
+        try:
+            filelock_util.lock_file(handle, nonblocking=True)
+        except OSError:
+            return True
+        filelock_util.unlock_file(handle)
+        return False
 
 
 @dataclass

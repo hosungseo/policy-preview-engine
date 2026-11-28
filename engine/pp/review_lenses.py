@@ -40,6 +40,9 @@ def validate(data):
         if not isinstance(fix, dict) or fix.get("op") not in fields:
             raise ValueError("invalid fix")
         safe_fix = {"op": fix["op"], **{k: text(fix.get(k)) for k in fields[fix["op"]]}}
+        identifiers = ("from", "to", "after") if fix["op"] == "move" else ("line",) if fix["op"] in {"replace", "split"} else ("after",) if fix["op"] == "insert" else ()
+        if any(not re.fullmatch(r"L\d{3,5}", safe_fix[key]) for key in identifiers):
+            raise ValueError("invalid line identifier")
         if fix["op"] == "split":
             parts = fix.get("parts")
             if not isinstance(parts, list) or not 1 <= len(parts) <= 12:
@@ -84,21 +87,22 @@ def _same_target(a, b):
 
 
 def run(version, requested, limits):
-    if not mcp_setup.mock_mode():
-        raise mcp_setup.SetupError("feature_disabled")
+    mock = mcp_setup.mock_mode()
+    if not mock and llm.provider() != "anthropic":
+        raise mcp_setup.SetupError("unsupported_provider")
     run_progress.report("preparing")
     # Number before masking: substitutions cannot change the line contract.
     masked_text, counts, mapping = pii_mask.mask("\n".join(r["n"] + "|" + r["text"] for r in version["lines"]))
     masked_rows = [{"n": row.split("|", 1)[0], "text": row.split("|", 1)[1]} for row in masked_text.splitlines()]
     findings, lenses, dropped, merged, adjusted = [], [], dict(quote_mismatch=0, safety=0), 0, 0
     ledger = budget.current() or budget.Budget(limits, path=None)
-    with (nullcontext(ledger) if budget.current() else ledger.scope()), llm.use_transport(None, provider_name="mock", model="mock"):
+    with (nullcontext(ledger) if budget.current() else ledger.scope()):
         run_progress.report("reviewing")
         for lens in requested:
             before = len(ledger.entries)
             system, prompt = prompts.review_lens(lens, masked_text)
             try:
-                data = llm.complete_json("review_lens", system, prompt, model="mock", validate=validate, retries=1)
+                data = llm.complete_json("review_lens", system, prompt, model="mock" if mock else "claude-haiku-4-5-20251001", validate=validate, retries=1)
             except budget.BudgetExceeded:
                 lenses.append(dict(id=lens, status="stopped_at_cap", calls=len(ledger.entries) - before))
                 continue
@@ -155,5 +159,5 @@ def run(version, requested, limits):
                 full_pass=full and complete, lenses=lenses, findings=combined,
                 counts={s: sum(f["severity"] == s for f in combined) for s in ("block", "fix", "nice")},
                 dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
-                unchanged_line_new_findings=0, model="mock", mode="mock", input_hash=case.digest(masked_text + prompts.REVIEW_RULE),
+                unchanged_line_new_findings=0, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real", input_hash=case.digest(masked_text + prompts.review_fingerprint()),
                 budget=ledger.snapshot())

@@ -119,10 +119,11 @@ def demo_panel() -> Path | None:
     return _panel.get()
 
 
-def model_transport(credentials, api_transport):
+def model_transport(credentials, api_transport, *, system_rules=None):
+    rules = public_rules.SYSTEM_RULES if system_rules is None else system_rules
     if mock_mode():
-        return llm.use_transport(None, system_rules=public_rules.SYSTEM_RULES, provider_name="mock", model="mock")
-    return llm.use_transport(api_transport(credentials), system_rules=public_rules.SYSTEM_RULES,
+        return llm.use_transport(None, system_rules=rules, provider_name="mock", model="mock")
+    return llm.use_transport(api_transport(credentials), system_rules=rules,
                              provider_name="anthropic", model="claude-haiku-4-5-20251001")
 
 
@@ -164,8 +165,8 @@ def check_setup() -> dict:
         "budget_advice": "전용 API 키와 제공자 콘솔의 월 지출 한도를 함께 설정하세요. ppservice는 별도 장부이므로 키를 나누세요.",
         "mode": "mock" if mock else "real", "ready": mock or (key and panel),
         "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": mock or key},
-        "review": {"execution_available": mock, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
-                   "message": "검토받기는 키만 있으면 됩니다. 실제 검토 실행은 아직 준비 중입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
+        "review": {"execution_available": True, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
+                   "message": "검토받기는 합성 인물 자료 없이 Anthropic API 키로 실행합니다. 해외 서버로 가린 문안을 보냅니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
         "keys": {"anthropic_present": key, "typesafe_present": bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())},
         "panel": {"available": panel, "demo_available": True}, "data": {"examples_available": examples},
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
