@@ -106,11 +106,11 @@ def clean_response(value):
     return result
 
 
-async def _request(tool, args):
+async def _request(tool, args, timeout=TIMEOUT):
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
     # Fixed origin, no credential headers, no environment proxies, no redirect hops.
-    async with net.public_mcp_client(TIMEOUT) as http:
+    async with net.public_mcp_client(timeout) as http:
         async with streamable_http_client(ENDPOINT, http_client=http) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
@@ -123,9 +123,9 @@ async def _request(tool, args):
                 return json.loads('\n'.join(texts))
 
 
-def transport(tool, args):
+def transport(tool, args, timeout=TIMEOUT):
     try:
-        return asyncio.run(asyncio.wait_for(_request(tool, args), TIMEOUT))
+        return asyncio.run(asyncio.wait_for(_request(tool, args, timeout), timeout))
     except Exception:
         raise LookupFailed('law_transport_failed') from None
 
@@ -149,7 +149,9 @@ class Client:
             raise LookupFailed('law_runtime_limit')
         key = hashlib.sha256(json.dumps([tool, args], sort_keys=True).encode()).hexdigest()
         cache = self.directory / (key + '.json')
-        if cache.exists() and time.time() - cache.stat().st_mtime < TTL:
+        # Stage zero proves current connectivity before paid extraction, not old data.
+        health = tool == 'search_law_name' and args.get('query') == '행정기본법'
+        if not health and cache.exists() and time.time() - cache.stat().st_mtime < TTL:
             try:
                 return clean_response(json.loads(cache.read_text()))
             except (OSError, ValueError, LookupFailed):
@@ -165,9 +167,13 @@ class Client:
             self.requests.append(dict(tool=tool, args=dict(args)))
             try:
                 with SLOTS:
-                    response = clean_response(self.replay.request(tool, args) if self.replay else transport(tool, args))
+                    remaining = RUN_SECONDS - (self.clock() - self.started)
+                    if remaining <= 0:
+                        raise LookupFailed('law_runtime_limit')
+                    response = clean_response(self.replay.request(tool, args) if self.replay else transport(tool, args, min(TIMEOUT, remaining)))
                 self.directory.mkdir(parents=True, exist_ok=True)
-                monthly._write(cache, response)
+                if not health:
+                    monthly._write(cache, response)
                 logs = self.directory / 'log'
                 logs.mkdir(exist_ok=True)
                 monthly._write(logs / (key + '.json'), dict(tool=tool, args=args, response=response))

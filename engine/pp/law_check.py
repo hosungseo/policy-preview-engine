@@ -293,6 +293,14 @@ def _no(value):
     return match.group() if match else None
 
 
+def model_timeout(client):
+    remaining = law_mcp.RUN_SECONDS - (client.clock() - client.started)
+    if remaining <= 10:
+        raise law_mcp.LookupFailed('law_runtime_limit')
+    # Two possible attempts plus the shared JSON caller's retry delays fit the run.
+    return min(60, (remaining - 10) / 2)
+
+
 def fetch(client, claim, checked_on):
     nodes, sources, upcoming, absent = [], [], [], False
     for ref in claim['law_refs']:
@@ -397,7 +405,7 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
             sys = system('law_judge', mock)
             if sum(len(n['text']) for n in nodes) <= 12000 and len(json.dumps([sys, prompt], ensure_ascii=False).encode()) <= JUDGE_BYTES:
                 try:
-                    verdict = llm.complete_json('law_judge', sys, prompt, model='mock' if mock else service.MODEL, validate=validate_judge, retries=1)
+                    verdict = llm.complete_json('law_judge', sys, prompt, model='mock' if mock else service.MODEL, validate=validate_judge, retries=1, timeout=model_timeout(client))
                 except llm.LLMError:
                     pass
             if fact.get('correction') and verdict['code'] == 'wrong':
@@ -471,7 +479,7 @@ def run(version, limits, client=None):
         run_progress.report('extracting')
         try:
             extraction = llm.complete_json('law_extract', system('law_extract', mock), json.dumps(dict(notice=masked), ensure_ascii=False),
-                                           model='mock' if mock else service.MODEL, validate=validate_extract, retries=1)
+                                           model='mock' if mock else service.MODEL, validate=validate_extract, retries=1, timeout=model_timeout(client))
         except llm.LLMError:
             result.update(status='failed', error_code='law_extract_failed')
             return result
@@ -511,6 +519,8 @@ def run(version, limits, client=None):
             result['status'] = 'incomplete'
     except budget.BudgetExceeded:
         result.update(status='incomplete', error_code='stopped_at_cap')
+    except law_mcp.LookupFailed:
+        result.update(status='incomplete', error_code='law_runtime_limit')
     finally:
         result.update(outbound=client.outbound, budget=ledger.snapshot(), paid_calls=len(ledger.entries),
                       counts=dict(checked=len(result['claims']), **{key: sum(c['verdict'] == key for c in result['claims']) for key in LABELS}),
