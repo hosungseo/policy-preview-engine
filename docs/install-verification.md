@@ -78,11 +78,11 @@ Antigravity 검증기의 `AGENTS.md` 경고는 이 파일을 플러그인 런타
 
 일반 사용자는 설치 후 새 대화를 열면 됩니다. uv/uvx 또는 Python 3.12 이상은 필요하지만, 무료 예시에는 별도 pip 명령·절대 경로 설정·API 키·패널 다운로드가 필요 없습니다. 내 문안을 실제 모델로 실행하려면 README의 선택적 키·패널 설정과 비용 동의가 필요합니다.
 
-원래 포장 `d3c1792`는 오너 승인으로 공개되어 원격 주소 설치까지 확인했습니다. 이번 재시도 수정은 아직 공개하지 않았으므로 승인 후 별도로 배포해야 합니다. Antigravity GUI 연결, Linux·WSL·Windows 네이티브 실행은 미검증입니다. 실행기는 POSIX 셸을 사용하며 Windows 네이티브 지원을 주장하지 않습니다.
+원래 포장 `d3c1792`는 승인권자 승인으로 공개되어 원격 주소 설치까지 확인했습니다. 이번 재시도 수정은 아직 공개하지 않았으므로 승인 후 별도로 배포해야 합니다. Antigravity GUI 연결, Linux·WSL·Windows 네이티브 실행은 미검증입니다. 실행기는 POSIX 셸을 사용하며 Windows 네이티브 지원을 주장하지 않습니다.
 
 ## 원격 주소 설치 확인(2026-11-28)
 
-임시 HOME·CLAUDE_CONFIG_DIR·CODEX_HOME·XDG_CONFIG_HOME·XDG_CACHE_HOME을 새로 만들고 **실제 GitHub 주소**로 설치했습니다. Claude Code와 Codex가 clone한 저장소의 origin은 `https://github.com/hosungseo/policy-preview-engine.git`, HEAD는 공개 main `d3c17923fc12e4774e82b64be01ed72437dbe5af`로 확인했습니다. Antigravity도 같은 공개 주소를 clone해 설치했습니다. 오너의 실제 설정·키는 사용하거나 수정하지 않았습니다.
+임시 HOME·CLAUDE_CONFIG_DIR·CODEX_HOME·XDG_CONFIG_HOME·XDG_CACHE_HOME을 새로 만들고 **실제 GitHub 주소**로 설치했습니다. Claude Code와 Codex가 clone한 저장소의 origin은 `https://github.com/hosungseo/policy-preview-engine.git`, HEAD는 공개 main `d3c17923fc12e4774e82b64be01ed72437dbe5af`로 확인했습니다. Antigravity도 같은 공개 주소를 clone해 설치했습니다. 승인권자의 실제 설정·키는 사용하거나 수정하지 않았습니다.
 
 | 환경 | 결과 | 확인 범위 |
 | --- | --- | --- |

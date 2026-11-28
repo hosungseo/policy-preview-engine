@@ -261,8 +261,8 @@ def review_files():
 
 
 def review_fingerprint():
-    from . import case, public_rules
-    return case.digest(REVIEW_RULE + _REVIEW_COMMON + public_rules.SYSTEM_RULES_REVIEW
+    from . import case, public_rules, model_rates
+    return case.digest(model_rates.selected() + ":thinking=disabled:effort=low:" + REVIEW_RULE + _REVIEW_COMMON + public_rules.SYSTEM_RULES_REVIEW
                        + "".join(path.read_text(encoding="utf-8") for path in review_files().values()))
 
 

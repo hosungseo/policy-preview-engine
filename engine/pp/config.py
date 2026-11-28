@@ -85,8 +85,8 @@ def web_dev_series_dir() -> Path:
 
 
 FUTURE_YEAR = 2030
-REACT_MODEL = _env("PP_REACT_MODEL", "haiku")
-SYNTH_MODEL = _env("PP_SYNTH_MODEL", "sonnet")
+REACT_MODEL = _env("PP_REACT_MODEL", "claude-haiku-5-5")
+SYNTH_MODEL = _env("PP_SYNTH_MODEL", "claude-haiku-5-5")
 QUERY_MODEL = "intfloat/multilingual-e5-large"
 QUERY_REVISION = "3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3"
 EMBEDDING_DIM = 1024

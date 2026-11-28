@@ -96,13 +96,13 @@ def test_real_review_no_panel_masking_transport_and_settlement(real_fake):
         assert len(calls) == 5 and all(c['output_limit'] == 3000 for c in calls)
         assert all('010-1234-5678' not in c['prompt'] and 'citizen@example.org' not in c['prompt'] for c in calls)
         assert all('⟦휴대전화1⟧' in c['prompt'] and '⟦이메일1⟧' in c['prompt'] for c in calls)
-        assert result['budget']['cost_usd'] == pytest.approx(.003)
+        assert result['budget']['cost_usd'] == pytest.approx(.0003)
         assert not jobs._run_locks
         index = case.load(result['case_id'])
-        assert index['pending_runs'] == [] and index['cost']['settled_krw'] == 5
+        assert index['pending_runs'] == [] and index['cost']['settled_krw'] == 1
         status = monthly.status()
         assert status['this_month']['reserved_krw'] == 0
-        assert status['this_month']['by_kind']['review'] == 5
+        assert status['this_month']['by_kind']['review'] == 1
     finally:
         jobs.close()
 
@@ -333,7 +333,7 @@ def test_real_stdio_protocol_without_keys_or_panel(real_fake, tmp_path):
                         assert not response.isError and state['status'] == 'completed', state
                         assert state['result']['full_pass']
                         assert state['summary']['text'].splitlines()[-1].startswith('다음 할 일:')
-                        assert state['result']['budget']['cost_usd'] == pytest.approx(.003)
+                        assert state['result']['budget']['cost_usd'] == pytest.approx(.0003)
                         return
                     await asyncio.sleep(.005)
     asyncio.run(run())

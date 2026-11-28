@@ -62,7 +62,7 @@ class Run:
         meta_path = self.dir / "meta.json"
         self.meta = _read(meta_path) if meta_path.exists() else {
             "provider": llm.provider(),
-            "models": {"react": llm.model_label(config.REACT_MODEL), "synth": llm.model_label(config.SYNTH_MODEL)},
+            "models": {"react": llm.model_label(config.REACT_MODEL), "synth": llm.model_label(config.SYNTH_MODEL, task="summary")},
             "created_at": _now(), "stages": [], "counts": {}, "fallbacks": [],
             "panel_request": {"n_rep": n_rep, "n_aff": n_aff, "seed": seed},
             **source,

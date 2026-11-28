@@ -73,14 +73,14 @@ def test_p4_core_fake_anthropic_loop_settles_both_reviews(real_fake):
         first = wait(jobs, jobs.start_planned(plan_id=jobs.estimate(TEXT, kind='review', public_check=PUBLIC)['plan_id']))
         fixed = jobs.apply_fixes(first['id'], accept=[f['number'] for f in first['findings']])
         assert fixed['intent']['open_blocks']
-        assert monthly.status()['this_month']['settled_krw'] == 5
+        assert monthly.status()['this_month']['settled_krw'] == 1
         jobs.check_intent(fixed['id'], release=[dict(item_id=i['item_id'], kind='dept_confirmed', reason='소관 부서가 가리키는 서류를 확인함')
                                               for i in fixed['intent']['items'] if i['severity'] == 'block'])
         final = wait(jobs, jobs.start_planned(plan_id=jobs.estimate(kind='review', from_id=fixed['id'])['plan_id']))
         index = case.load(first['case_id'])
         assert index['state']['stop'] == 'may_stop' and not index['pending_runs']
-        assert index['cost'] == dict(settled_krw=10, reserved_krw=0)
-        assert monthly.status()['this_month']['settled_krw'] == 10
+        assert index['cost'] == dict(settled_krw=2, reserved_krw=0)
+        assert monthly.status()['this_month']['settled_krw'] == 2
         assert len(calls) == 10 and not jobs._run_locks
         assert not final['findings'] and final['full_pass']
         assert all('소관 부서가 가리키는 서류를 확인함' not in c['prompt'] + c['system'] for c in calls)

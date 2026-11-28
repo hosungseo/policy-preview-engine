@@ -56,7 +56,7 @@ def model_settings() -> dict:
     from . import config, jev, llm
 
     # Store endpoint identities as hashes, so URL credentials and query keys cannot leak.
-    return {"provider": llm.provider(), "models": [llm.model_label(config.REACT_MODEL), llm.model_label(config.SYNTH_MODEL)],
+    return {"provider": llm.provider(), "models": [llm.model_label(config.REACT_MODEL), llm.model_label(config.SYNTH_MODEL, task="summary")],
             "jev_provider": jev.provider(), "jev_model": jev.model(),
             "endpoints": input_hash([os.environ.get("PP_LLM_BASE_URL", ""), jev.api_url()]),
             "generation": {k: os.environ.get(k) for k in ("PP_LLM_TEMPERATURE", "PP_EXAONE_THINKING",

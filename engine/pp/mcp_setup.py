@@ -124,8 +124,9 @@ def model_transport(credentials, api_transport, *, system_rules=None):
     rules = public_rules.SYSTEM_RULES if system_rules is None else system_rules
     if mock_mode():
         return llm.use_transport(None, system_rules=rules, provider_name="mock", model="mock")
+    from . import service
     return llm.use_transport(api_transport(credentials), system_rules=rules,
-                             provider_name="anthropic", model="claude-haiku-4-5-20251001")
+                             provider_name="anthropic", model=service.active_model())
 
 
 def mark_result(result: dict) -> dict:

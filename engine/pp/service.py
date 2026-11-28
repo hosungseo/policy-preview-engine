@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -13,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 from . import analyze_llm, attribution, budget, config, diagnostics, jev, jev_panel, llm, panel_provider, personas, policy_groups, public_rules, provenance, react, segment, visit_shared
 from . import mcp_setup
-from . import run_progress, net, provider_safety, recipients
+from . import run_progress, net, provider_safety, recipients, model_rates
 
 from . import numbers
 
@@ -22,7 +23,11 @@ _anthropic_open = net.urlopen
 DEFAULT_SAMPLE = 200
 MAX_SAMPLE = panel_provider.MAX_N
 MAX_CHARS = 30_000
-MODEL = "claude-haiku-4-5-20251001"
+MODEL = model_rates.DEFAULT
+
+
+def active_model():
+    return model_rates.selected(MODEL)
 
 
 class RequestError(mcp_setup.SetupError):
@@ -108,7 +113,8 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
     # Budget all reaction prompts and an upper bound for grouping, outreach and QA.
     input_tokens = sample * (len(policy_text) + 1200) + sample * 1400 + 16000
     output_tokens = sample * 550 + 16000
-    usd = 0 if mcp_setup.mock_mode() else (input_tokens * 1.0 + output_tokens * 5.0) / 1_000_000
+    rate = model_rates.for_input(model_prices()["llm"], len(policy_text.encode()) + 12000)
+    usd = 0 if mcp_setup.mock_mode() else (input_tokens * rate[0] + output_tokens * rate[1]) / 1_000_000
     mock = mcp_setup.mock_mode()
     distribution_seconds = 0 if mock or not decision["available"] else math.ceil(decision["n"] / 18)
     seconds = 1 if mock else math.ceil(sample / 8) * 6 + 90 + distribution_seconds
@@ -121,7 +127,7 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
         hash_inputs["baseline"] = baseline
     if norm_conditions:
         hash_inputs["conditions"] = norm_conditions
-    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "cap_notice": public_rules.CAP_NOTICE, "sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else MODEL,
+    return public_rules.envelope({"legal_notice": public_rules.LEGAL_NOTICE, "cap_notice": public_rules.CAP_NOTICE, "sample": sample, "policy_chars": len(policy_text), "model": "mock" if mcp_setup.mock_mode() else active_model(),
             "input_hash": provenance.input_hash(hash_inputs),
             "budget_limits": asdict(limits), "attribution": credit,
             "mode": "mock" if mock else "real", "requires_consent": not mock,
@@ -131,12 +137,12 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
             "decision_sample": decision_sample,
             "baseline": baseline or {"available": False, "notice": "동일 문항 과거 공개 기준선 없음"},
             "stages": {"distribution": decision,
-                       "reasons": {"n": sample, "model": "mock" if mock else MODEL,
+                       "reasons": {"n": sample, "model": "mock" if mock else active_model(),
                                    "estimated_cost_usd": {"low": round(usd * .5, 4), "mid": round(usd, 4), "high": round(usd * 2, 4)}}},
             "missing_people": visit_shared.missing_people(policy_text),
             "estimated_cost_usd": {"low": round(usd * .5 + decision["estimated_cost_usd"]["low"], 4), "mid": round(usd + decision["estimated_cost_usd"]["mid"], 4), "high": round(usd * 2 + decision["estimated_cost_usd"]["high"], 4)},
             "estimated_seconds": {"low": seconds, "high": seconds * 3},
-            "assumptions": {"input_usd_per_million": 1, "output_usd_per_million": 5,
+            "assumptions": {"input_usd_per_million": rate[0], "output_usd_per_million": rate[1],
                             "input_tokens": input_tokens, "output_tokens": output_tokens, "workers": min(8, limits.max_concurrency)},
             "warnings": [public_rules.WARNING],
             "budget_notice": "계획용 추정이며 청구액·완료 시간을 보장하지 않습니다. 재시도·문안 길이에 따라 늘어납니다. "
@@ -164,16 +170,31 @@ def review_policy(version, lenses, limits, reservation=None, credentials=None, p
 
 def _api_transport(credentials: Credentials):
     def call(task, system, prompt, model, timeout):
-        body = json.dumps({"model": MODEL, "max_tokens": budget.output_limit(task=task),
-                           "system": system, "messages": [{"role": "user", "content": prompt}]}).encode()
+        selected = active_model()
+        payload = {"model": selected, "max_tokens": budget.output_limit(task=task),
+                           "system": system, "messages": [{"role": "user", "content": prompt}]}
+        if selected == model_rates.DEFAULT:
+            payload.update(thinking={"type": "disabled"}, output_config={"effort": "low"})
+        body = json.dumps(payload).encode()
         request = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
             "x-api-key": credentials.anthropic, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         try:
             with _anthropic_open(request, timeout=timeout) as response:
                 result = json.load(response)
             budget.record_usage(result.get("usage"))
-            return provider_safety.redact("\n".join(c["text"] for c in result["content"] if c.get("type") == "text"), (credentials.anthropic, credentials.typesafe))
-        except budget.BudgetExceeded:
+            stop = result.get("stop_reason")
+            stop = stop if stop in {"end_turn", "max_tokens", "stop_sequence", "refusal", "tool_use", "pause_turn"} else "other"
+            types = sorted({c.get("type") if c.get("type") in {"thinking", "redacted_thinking", "tool_use", "server_tool_use"} else "other"
+                            for c in result["content"] if c.get("type") != "text"})
+            logging.getLogger(__name__).info("model_response", extra={"model": selected, "stop_reason": stop, "non_text_block_types": types})
+            text = provider_safety.redact("\n".join(c["text"] for c in result["content"] if c.get("type") == "text"), (credentials.anthropic, credentials.typesafe))
+            if stop == "max_tokens":
+                try:
+                    llm.extract_json(text)
+                except llm.LLMError:
+                    raise llm.LLMError("provider_output_truncated") from None
+            return text
+        except (budget.BudgetExceeded, llm.LLMError):
             raise
         except Exception:
             # Provider response bodies and exception reprs may echo credentials; never export them.
@@ -223,7 +244,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
     inputs = provenance.execution_inputs(
         {"text": policy_text, "public_confirmed": i_confirm_public},
         source, sampling_inputs, asdict(limits),
-        models={"provider": "mock" if mcp_setup.mock_mode() else "anthropic", "model": "mock" if mcp_setup.mock_mode() else MODEL,
+        models={"provider": "mock" if mcp_setup.mock_mode() else "anthropic", "model": "mock" if mcp_setup.mock_mode() else active_model(),
                 "distribution_provider": decision["provider"], "distribution_model": decision["model"],
                 "distribution_fallback": decision["fallback"],
                 "clarity_provider": "typesafe" if credentials.typesafe and not mcp_setup.mock_mode() else None,
@@ -320,7 +341,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
             "input_hash": provenance.input_hash(inputs), "execution_inputs": inputs,
             "selection": selection_receipt, "attribution": attribution.build(source),
             "budget": budget.current().snapshot(),
-            "conditions": {"model": "mock" if mcp_setup.mock_mode() else MODEL, "seed": seed, "panel_version": panel_version,
+            "conditions": {"model": "mock" if mcp_setup.mock_mode() else active_model(), "seed": seed, "panel_version": panel_version,
                            "distribution_model": decision["model"], "distribution_provider": decision["provider"],
                            "distribution_fallback": decision["fallback"],
                            "source": sampled["source"], "public_confirmed": i_confirm_public,
@@ -390,4 +411,4 @@ def _paid_run(kind, settings, reservation=None, *, release_lock=True):
 
 def model_prices():
     """Public model rates; a request-local override supports offline accounting tests."""
-    return budget.price_overrides() or {"llm": (1.0, 5.0), "jev": (jev.price_per_m_input(), 0.0)}
+    return budget.price_overrides() or {"llm": model_rates.rates(active_model()), "jev": (jev.price_per_m_input(), 0.0)}

@@ -76,7 +76,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, limits=None, 
     if normalized['max_cost_usd'] < high:
         raise mcp_setup.SetupError('estimate_over_cap')
     normalized['max_cost_usd'] = high
-    quote = dict(kind='law_check', mode='mock' if mock else 'real', model='mock' if mock else service.MODEL,
+    quote = dict(kind='law_check', mode='mock' if mock else 'real', model='mock' if mock else service.active_model(),
                  estimated_cost_usd=dict(low=mid / 2, mid=mid, high=high), estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 600),
                  masked=counts, recipients=recipients.law_check(mock), budget_limits=normalized,
                  destinations=['외부 전송 없음(0원 체험)'] if mock else [recipients.ANTHROPIC, '법령 MCP · 서버 위치 확인 필요'], requires_consent=not mock,
@@ -417,7 +417,7 @@ def evaluate(client, claim, nodes, period, rows, mock=False):
             sys = system('law_judge', mock)
             if sum(len(n['text']) for n in nodes) <= 12000 and len(json.dumps([sys, prompt], ensure_ascii=False).encode()) <= JUDGE_BYTES:
                 try:
-                    verdict = llm.complete_json('law_judge', sys, prompt, model='mock' if mock else service.MODEL, validate=validate_judge, retries=1, timeout=model_timeout(client))
+                    verdict = llm.complete_json('law_judge', sys, prompt, model='mock' if mock else service.active_model(), validate=validate_judge, retries=1, timeout=model_timeout(client))
                 except llm.LLMError:
                     pass
             if fact.get('correction') and verdict['code'] == 'wrong':
@@ -488,7 +488,7 @@ def run(version, limits, client=None):
     ledger = budget.current()
     pins = verify_pin()
     result = dict(schema='pp.lawcheck/1', status='completed', checked_on=case.now()[:10], claims=[], law_sources=[],
-                  paid_calls=0, model='mock' if mock else service.MODEL, mode='mock' if mock else 'real',
+                  paid_calls=0, model='mock' if mock else service.active_model(), mode='mock' if mock else 'real',
                   masked=counts, recipients=recipients.law_check(mock),
                   law_side_pin=dict(readme_sha256=pins['README.md'],
                                     cases_sha256={k: pins[k] for k in ('cases.json', 'cases-ordinance.json')},
@@ -506,7 +506,7 @@ def run(version, limits, client=None):
         run_progress.report('extracting')
         try:
             extraction = llm.complete_json('law_extract', system('law_extract', mock), json.dumps(dict(notice=masked), ensure_ascii=False),
-                                           model='mock' if mock else service.MODEL, validate=validate_extract, retries=1, timeout=model_timeout(client))
+                                           model='mock' if mock else service.active_model(), validate=validate_extract, retries=1, timeout=model_timeout(client))
         except llm.LLMError:
             result.update(status='failed', error_code='law_extract_failed')
             return result

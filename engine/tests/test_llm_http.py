@@ -50,7 +50,7 @@ def test_openai_compatible_provider(server, monkeypatch):
     assert [s["body"]["model"] for s in seen] == ["k-exaone-small", "k-exaone-test"]
     assert seen[0]["auth"] == "Bearer secret"
     assert seen[0]["body"]["messages"][0] == {"role": "system", "content": "시스템"}
-    assert llm.model_label(config.SYNTH_MODEL) == "k-exaone-test"
+    assert llm.model_label(config.SYNTH_MODEL, task="summary") == "k-exaone-test"
 
 
 def test_openai_provider_needs_settings(monkeypatch):

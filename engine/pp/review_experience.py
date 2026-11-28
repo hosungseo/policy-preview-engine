@@ -46,7 +46,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
                  estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 120), masked=masked,
                  recipients=recipients.review(mock),
                  destinations=["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
-                 requires_consent=not mock, budget_limits=normalized, model="mock" if mock else service.MODEL,
+                 requires_consent=not mock, budget_limits=normalized, model="mock" if mock else service.active_model(),
                  transfer_notice="" if mock else "개인정보가 담긴 문안을 해외 서버로 보내면 개인정보 보호법 제28조의8(국외 이전) 요건이 따릅니다. 공무원 성명·직위 외 개인정보는 넣지 마세요.",
                  **({"cap_check": {"mode": "mock_bypass"}, "trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
     monthly.quote(quote, high, case.identity(from_id)[0] if from_id else None)

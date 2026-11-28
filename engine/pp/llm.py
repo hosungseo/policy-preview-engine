@@ -111,9 +111,9 @@ def _cli(system: str, prompt: str, model: str, timeout: int) -> str:
     return provider_safety.redact(str(envelope.get("result", "")))
 
 
-def http_model(model: str) -> str:
+def http_model(model: str, task: str | None = None) -> str:
     """The model name sent to the OpenAI-compatible server for a pipeline model slot (react or synth)."""
-    slot = "REACT" if model == config.REACT_MODEL else "SYNTH"
+    slot = "REACT" if (task == "react" if task is not None else model == config.REACT_MODEL) else "SYNTH"
     name = _env(f"PP_LLM_MODEL_{slot}") or _env("PP_LLM_MODEL")
     if not name:
         raise LLMError("PP_LLM_MODEL is not set")
@@ -168,11 +168,11 @@ def _exaone(system: str, prompt: str, timeout: int) -> str:
         raise LLMError("provider_response_invalid") from None
 
 
-def _http(system: str, prompt: str, model: str, timeout: int) -> str:
+def _http(system: str, prompt: str, model: str, timeout: int, task: str | None = None) -> str:
     base = _env("PP_LLM_BASE_URL").rstrip("/")
     if not base:
         raise LLMError("PP_LLM_BASE_URL is not set")
-    body = {"max_tokens": budget.output_limit(), "model": http_model(model), "temperature": float(_env("PP_LLM_TEMPERATURE", "0.7")),
+    body = {"max_tokens": budget.output_limit(), "model": http_model(model, task), "temperature": float(_env("PP_LLM_TEMPERATURE", "0.7")),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
     headers = {"Content-Type": "application/json", "User-Agent": "policy-preview/0.1"}
     key = _env("PP_LLM_API_KEY")
@@ -202,18 +202,18 @@ def _call(task: str, system: str, prompt: str, model: str, timeout: int) -> str:
     if kind == "mock":
         return _mock(task, system, prompt)
     if kind == "openai":
-        return _http(system, prompt, model, timeout)
+        return _http(system, prompt, model, timeout, task)
     if kind == "exaone":
         return _exaone(system, prompt, timeout)
     return _cli(system, prompt, model, timeout)
 
 
-def model_label(model: str) -> str:
+def model_label(model: str, task: str | None = None) -> str:
     """The model actually used for a slot, for the run's record."""
     if _transport_identity.get() is not None and _transport_identity.get()[1]:
         return _transport_identity.get()[1]
     if provider() == "openai":
-        return http_model(model)
+        return http_model(model, task)
     if provider() == "exaone":
         return "k-exaone_v2.5"
     return model
@@ -247,7 +247,7 @@ def complete_json(task: str, system: str, prompt: str, *, model: str,
                 time.sleep(3 * (attempt + 1))
     # Local configuration errors remain actionable; arbitrary validator/provider text never leaves here.
     local_messages = {
-        'provider_cli_failed', 'provider_json_missing', 'provider_json_invalid', 'provider_response_invalid',
+        'provider_output_truncated', 'provider_cli_failed', 'provider_json_missing', 'provider_json_invalid', 'provider_response_invalid',
         'JSON root is not an object', 'PP_LLM_BASE_URL is not set', 'PP_LLM_MODEL is not set',
         'EXAONE_API_KEY is not set', 'PP_EXAONE_MAX_TOKENS must be an integer between 1 and 16384',
         'PP_EXAONE_MAX_TOKENS must be between 1 and 16384',

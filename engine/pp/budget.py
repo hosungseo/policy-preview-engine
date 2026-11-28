@@ -75,7 +75,9 @@ def call_reservation(task, payload, rates, *, limits=None):
     limits = limits or (current().limits if current() else Limits())
     output = min(limits.max_output_tokens, TASK_OUTPUT_CAPS.get(task, limits.max_output_tokens))
     tokens = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 1024
-    return (tokens * rates[0] + output * rates[1]) / 1e6
+    from .model_rates import for_input
+    price = for_input(rates, tokens)
+    return (tokens * price[0] + output * price[1]) / 1e6
 
 
 def retries_limit(requested):
@@ -257,7 +259,9 @@ class Budget:
                         inp = usage.get("input_tokens", usage.get("prompt_tokens"))
                         out = usage.get("output_tokens", usage.get("completion_tokens"))
                         if inp is not None and (out is not None or rate[1] == 0):
-                            cost = (max(0, int(inp)) * rate[0] + max(0, int(out or 0)) * rate[1]) / 1e6
+                            from .model_rates import for_input
+                            actual_rate = for_input(rate, max(0, int(inp)))
+                            cost = (max(0, int(inp)) * actual_rate[0] + max(0, int(out or 0)) * actual_rate[1]) / 1e6
                             self.unknown -= 1
                             entry.update(status="known", cost_usd=cost, usage=usage)
                             self.spent = math.fsum(e.get("cost_usd", e["reserved_usd"]) or 0 for e in self.entries)

@@ -1,0 +1,30 @@
+{
+  "model": "claude-haiku-5-5",
+  "review_fingerprint": "86c513db57409de8f465155a58e75c930a1d4680d70868951e4ddd0ddb4c6df6",
+  "price_tiers": {
+    "short": [
+      0.1,
+      0.5
+    ],
+    "long": [
+      0.5,
+      2.5
+    ]
+  },
+  "chars": 2000,
+  "review": {
+    "low": 0.00268075,
+    "mid": 0.0053615,
+    "high": 0.0172
+  },
+  "law": {
+    "low": 0.00219775,
+    "mid": 0.0043955,
+    "high": 0.0727
+  },
+  "ask": {
+    "low": 0.0783,
+    "mid": 0.1566,
+    "high": 0.3132
+  }
+}

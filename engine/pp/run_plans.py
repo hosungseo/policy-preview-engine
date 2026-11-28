@@ -10,7 +10,7 @@ RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 A
 
 
 def environment(credentials):
-    return {'model': service.MODEL, 'clarity_enabled': bool(credentials.typesafe),
+    return {'model': service.active_model(), 'clarity_enabled': bool(credentials.typesafe),
             'decision_enabled': service.numbers.enabled(credentials),
             'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_CASE_CAP_KRW', 'PP_MONTHLY_CAP_KRW', 'UPSTAGE_BASE_URL', 'PP_UPSTAGE_REGION', 'PP_JEV_URL')},
             'law_flag': os.environ.get('PP_EGM_LAWCHECK'), 'law_source': os.environ.get('PP_LAW_CHECK_DIR'),

@@ -4,7 +4,7 @@ from contextlib import nullcontext
 import json
 import re
 
-from . import recipients, budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, review_safety, run_progress, segment
+from . import config, recipients, budget, case, intent_check, lines, llm, mcp_setup, pii_mask, prompts, review_safety, run_progress, segment
 
 LENSES = tuple(prompts.REVIEW_LENSES)
 
@@ -117,6 +117,7 @@ def _same_target(a, b):
 
 
 def run(version, requested, limits):
+    from . import service
     mock = mcp_setup.mock_mode()
     if not mock and llm.provider() != "anthropic":
         raise mcp_setup.SetupError("unsupported_provider")
@@ -132,7 +133,7 @@ def run(version, requested, limits):
             before = len(ledger.entries)
             system, prompt = prompts.review_lens(lens, masked_text)
             try:
-                data = llm.complete_json("review_lens", system, prompt, model="mock" if mock else "claude-haiku-4-5-20251001", validate=validate, retries=1)
+                data = llm.complete_json("review_lens", system, prompt, model="mock" if mock else service.active_model(), validate=validate, retries=1)
             except budget.BudgetExceeded:
                 lenses.append(dict(id=lens, status="stopped_at_cap", calls=len(ledger.entries) - before))
                 continue
@@ -189,7 +190,7 @@ def run(version, requested, limits):
                 full_pass=full and complete, lenses=lenses, findings=combined,
                 counts={s: sum(f["severity"] == s for f in combined) for s in ("block", "fix", "nice")},
                 dropped=dropped, merged=merged, severity_adjusted=adjusted, masked=counts,
-                unchanged_line_new_findings=None, model="mock" if mock else llm.model_label("haiku"), mode="mock" if mock else "real",
+                unchanged_line_new_findings=None, model="mock" if mock else llm.model_label(config.REACT_MODEL), mode="mock" if mock else "real",
                 input_hash=case.digest(json.dumps([masked_text, prompts.review_fingerprint(), pii_mask.RULE, lines.RULE, intent_check.RULE], ensure_ascii=False)),
                 recipients=recipients.review(mock),
                 budget=ledger.snapshot())
