@@ -37,6 +37,9 @@ class Limits:
 _current = contextvars.ContextVar("pp_budget", default=None)
 _prices = contextvars.ContextVar("pp_prices", default=None)
 _receipt = contextvars.ContextVar("pp_budget_receipt", default=None)
+_task = contextvars.ContextVar("pp_budget_task", default=None)
+TASK_OUTPUT_CAPS = {"review_lens": 3000, "law_extract": 2000, "law_judge": 1000, "react": 1024,
+                    "reader_select": 512, "reader_answer": 512, "reach_judge": 512}
 
 
 def current():
@@ -55,13 +58,22 @@ def record_usage(usage):
         receipt["usage"] = usage
     ledger = current()
     tokens = (usage or {}).get("output_tokens", (usage or {}).get("completion_tokens"))
-    if ledger is not None and tokens is not None and int(tokens) > ledger.limits.max_output_tokens:
+    if ledger is not None and tokens is not None and int(tokens) > output_limit():
         ledger.stopped = True
         raise BudgetExceeded("provider exceeded the requested output token limit")
 
 
-def output_limit(default=16_384):
-    return min(default, current().limits.max_output_tokens) if current() else default
+def output_limit(default=16_384, task=None):
+    task = task if task is not None else _task.get()
+    return min(default, TASK_OUTPUT_CAPS.get(task, default), current().limits.max_output_tokens if current() else default)
+
+
+def call_reservation(task, payload, rates, *, limits=None):
+    """Same serialized payload and task cap for quotes and dispatch reservations."""
+    limits = limits or (current().limits if current() else Limits())
+    output = min(limits.max_output_tokens, TASK_OUTPUT_CAPS.get(task, limits.max_output_tokens))
+    tokens = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 1024
+    return (tokens * rates[0] + output * rates[1]) / 1e6
 
 
 def retries_limit(requested):
@@ -71,7 +83,7 @@ def retries_limit(requested):
 def check_output(raw):
     """Fail closed on a provider ignoring the requested cap (including CLI/typed APIs)."""
     ledger = current()
-    if ledger is not None and len(raw.encode("utf-8")) > ledger.limits.max_output_tokens * 4:
+    if ledger is not None and len(raw.encode("utf-8")) > output_limit() * 4:
         ledger.stopped = True
         raise BudgetExceeded("model output exceeded the run output length limit")
 
@@ -105,9 +117,11 @@ def prices(role, mock=False):
 
 
 class Budget:
-    def __init__(self, limits=None, path: Path | None = None):
+    def __init__(self, limits=None, path: Path | None = None, *, lock_handle=None, account_deep=False):
         self.limits = limits or Limits()
         self.path = path
+        self.lock_handle = lock_handle
+        self.account_deep = account_deep
         self.lock = threading.RLock()
         self.slots = threading.BoundedSemaphore(self.limits.max_concurrency)
         self.journal = path.with_suffix(".attempts.jsonl") if path else None
@@ -148,35 +162,57 @@ class Budget:
 
     def _save(self, index):
         if self.path:
-            with self.journal.open("a", encoding="utf-8") as stream:
+            fd = os.open(self.journal, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                os.chmod(self.journal, 0o600)
                 stream.write(json.dumps({"index": index, "entry": self.entries[index]}, ensure_ascii=False) + "\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            temp = self.path.with_suffix(".tmp")
-            summary = {"limits": asdict(self.limits), "calls": len(self.entries),
-                       "cost_usd": None if self.unpriced else self.spent,
-                       "cost_status": "unknown" if self.unknown else "known", "journal": self.journal.name}
-            temp.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
-            temp.replace(self.path)
+            # The journal is authoritative. Batch the optional summary to scope exit.
+
+    def _summary(self):
+        if self.path:
+            from .monthly import _write
+            _write(self.path, {"limits": asdict(self.limits), "calls": len(self.entries),
+                "cost_usd": None if self.unpriced else self.spent,
+                "cost_status": "unknown" if self.unknown else "known", "journal": self.journal.name})
 
     @contextmanager
     def scope(self):
         from .filelock_util import lock_file, unlock_file
-        handle = self.path.with_suffix(".lock").open("a+") if self.path else None
+        handle = self.lock_handle
+        owns_handle = handle is None and self.path is not None
+        token = task_token = None
         try:
-            if handle:
+            if owns_handle:
+                handle = os.fdopen(os.open(self.path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600), "a+")
+                os.chmod(self.path.with_suffix(".lock"), 0o600)
                 try:
                     lock_file(handle, nonblocking=True)
                 except OSError as e:
+                    handle.close()
+                    handle = None
                     raise BudgetExceeded("another process is already using this run budget") from e
+            if handle:
+                if handle.closed:
+                    raise BudgetExceeded("run budget lock is closed")
                 self._reload()
             token = _current.set(self)
+            task_token = _task.set(None)
             try:
                 yield self
             finally:
-                _current.reset(token)
+                try:
+                    self._summary()
+                finally:
+                    if self.account_deep:
+                        from . import monthly
+                        monthly.record_deep(self)
         finally:
-            if handle:
+            if token is not None:
+                _current.reset(token)
+                _task.reset(task_token)
+            if handle and owns_handle:
                 unlock_file(handle)
                 handle.close()
 
@@ -184,9 +220,9 @@ class Budget:
     def attempt(self, role, payload, *, mock=False, cli=False):
         with self.slots:
             rate = None if cli else prices("jev" if role.startswith("jev:") else "llm", mock)
-            # A byte upper bound avoids underestimating multilingual text tokenization.
-            tokens = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 1024
-            reserved = ((tokens * rate[0] + self.limits.max_output_tokens * rate[1]) / 1e6) if rate else None
+            task = role.partition(":")[2] if role.startswith("llm:") else None
+            _task.set(task)  # check_output runs after this attempt, in this thread's context.
+            reserved = call_reservation(task, payload, rate, limits=self.limits) if rate else None
             with self.lock:
                 spent = self.spent
                 cap = self.limits.max_cost_usd

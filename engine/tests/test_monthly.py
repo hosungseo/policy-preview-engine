@@ -291,3 +291,121 @@ def test_mock_never_touches_monthly_files_or_locks(monkeypatch):
     with service._paid_run("ask", {"limits": budget.Limits()}) as ledger:
         assert ledger.path is None
     assert not (config.data_dir() / "ledger").exists()
+
+
+def test_adopted_lock_is_not_opened_or_unlocked_by_budget(monkeypatch):
+    from pp import filelock_util
+    r = monthly.reserve("ask", 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(filelock_util, "lock_file", lambda *a, **k: pytest.fail("adopted lock reacquired"))
+        patch.setattr(filelock_util, "unlock_file", lambda *a, **k: pytest.fail("adopted lock released early"))
+        with budget.Budget(path=r.path, lock_handle=r.handle).scope():
+            pass
+    assert not r.handle.closed
+    finish(r)
+
+
+def test_actual_ledger_lock_failure_recovers_with_write_failed(monkeypatch):
+    from pp import filelock_util
+    r = monthly.reserve("ask", 1)
+    handle = monthly._private(config.data_dir() / "ledger" / "ledger.lock")
+    filelock_util.lock_file(handle, nonblocking=True)
+    try:
+        with monkeypatch.context() as patch:
+            ticks = iter([0, 0, 5.1])
+            patch.setattr(monthly.time, "monotonic", lambda: next(ticks))
+            patch.setattr(monthly.time, "sleep", lambda _: None)
+            assert not monthly.settle(r, {"cost_usd": 0})
+        assert entries()[0]["status"] == "reserved"
+    finally:
+        r.close()
+        filelock_util.unlock_file(handle)
+        handle.close()
+    monthly.cleanup()
+    assert entries()[0]["settle_reason"] == "write_failed"
+
+
+def _paid_then_die(root, ready, release):
+    os.environ["PP_DATA_DIR"] = root
+    r = monthly.reserve("ask", 1)
+    ledger = budget.Budget(path=r.path, lock_handle=r.handle)
+    with ledger.scope(), budget.use_prices({"llm": (1, 5)}):
+        with ledger.attempt("llm:law_judge", ["s", "p"]):
+            budget.record_usage({"input_tokens": 100, "output_tokens": 10})
+        with ledger.attempt("llm:law_judge", ["s", "p"]):
+            ready.send(True)
+            release.recv()  # killed with this usage-unknown call reserved
+
+
+def test_process_death_settles_actual_and_unknown_from_journal():
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    release, waiting = ctx.Pipe()
+    process = ctx.Process(target=_paid_then_die, args=(str(config.data_dir()), child, waiting))
+    process.start()
+    try:
+        assert parent.poll(15) and parent.recv()
+        process.terminate()
+        process.join(10)
+        from pp.jobs import Jobs
+        jobs = Jobs()  # startup recovery, not only explicit cleanup
+        jobs.close()
+        e = entries()[0]
+        assert e["status"] == "settled_journal" and e["unknown_calls"] == 1
+        expected = .00015 + budget.call_reservation("law_judge", ["s", "p"], (1, 5))
+        assert e["settled_krw"] == monthly.krw(expected, 1600)
+    finally:
+        if process.is_alive():
+            process.terminate()
+        process.join(10)
+
+
+def test_torn_utf8_final_line_is_discarded():
+    r = monthly.reserve("ask", 1)
+    r.path.with_suffix(".attempts.jsonl").write_bytes(b'{"index":0,"entry":"\xe3\x81')
+    r.close()
+    monthly.cleanup()
+    assert entries()[0]["settled_krw"] == 0
+
+
+def test_interior_journal_corruption_fails_closed():
+    r = monthly.reserve("ask", 1)
+    r.path.with_suffix(".attempts.jsonl").write_bytes(b'broken\n{"index":0}\n')
+    r.close()
+    with pytest.raises(mcp_setup.SetupError) as err:
+        monthly.reserve("ask", 1)
+    assert err.value.code == "ledger_unavailable"
+    assert entries()[0]["status"] == "reserved"
+
+
+def test_deep_journal_identity_does_not_disclose_local_path():
+    ledger = budget.Budget(path=config.data_dir() / "sensitive-local-name.json", account_deep=True)
+    with ledger.scope(), budget.use_prices({"llm": (1, 0)}), ledger.attempt("llm:summary", "p"):
+        budget.record_usage({"input_tokens": 1, "output_tokens": 0})
+    encoded = json.dumps(entries())
+    assert "sensitive-local-name" not in encoded and str(config.data_dir()) not in encoded
+
+
+def test_case_cost_copy_and_pending_runs_reconcile_after_recovery():
+    from pp import case
+    from test_egm_mock_e2e import POLICY, PUBLIC
+    cid, version = case.create(POLICY, PUBLIC)
+    r = monthly.reserve("review", 1, case_id=cid)
+    with case.locked(cid) as record:
+        record.data["pending_runs"].append({"run_id": r.run_id, "kind": "review", "version_id": version})
+    assert case.load(cid)["cost"]["reserved_krw"] == 1600
+    r.close()
+    monthly.cleanup()
+    recovered = case.load(cid)
+    assert recovered["pending_runs"] == []
+    assert recovered["cost"] == {"settled_krw": 0, "reserved_krw": 0}
+
+
+def test_corrupt_ledger_does_not_disable_free_case_access():
+    from pp import case
+    from test_egm_mock_e2e import POLICY, PUBLIC
+    cid, version = case.create(POLICY, PUBLIC)
+    r = monthly.reserve("review", 1, case_id=cid)
+    r.close()
+    next((config.data_dir() / "ledger").glob("????-??.json")).write_text("broken")
+    assert case.load(version)["text"] == POLICY
