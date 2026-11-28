@@ -47,3 +47,17 @@ def unlock_file(fh: IO) -> None:
             _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
         except OSError:
             pass
+
+
+def wait_file(fh: IO, *, timeout: float = 5) -> None:
+    """Bounded contention wait shared by migration and the live monthly ledger."""
+    import time
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            lock_file(fh, nonblocking=True)
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.1)

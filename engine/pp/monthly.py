@@ -89,15 +89,7 @@ def _locked():
     try:
         root.mkdir(parents=True, exist_ok=True)
         handle = _private(root / "ledger.lock")
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                filelock_util.lock_file(handle, nonblocking=True)
-                break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise _unavailable(root / "ledger.lock") from None
-                time.sleep(.1)
+        filelock_util.wait_file(handle)
         yield
     except OSError:
         raise _unavailable() from None

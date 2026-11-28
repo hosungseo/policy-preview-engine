@@ -36,7 +36,8 @@ class LookupFailed(RuntimeError):
 
 # Canonical title from the pinned, approved ordinance fixture. Only a known title
 # may contain a long source overlap; arbitrary extractor text never gains this trust.
-CANONICAL_TITLES = {'부산광역시 주차장 설치 및 관리 조례'}
+CANONICAL_TITLES = {'행정기본법', '공무원 제안 규정', '건축법', '주차장법',
+                    '부산광역시 주차장 설치 및 관리 조례'}
 
 
 def title_query(value, ordinance=False):
@@ -88,9 +89,9 @@ class Guard:
                     raise GuardBlocked('law_outbound_blocked') from None
             if key == 'query':
                 if tool == 'search_law_name':
-                    valid = title_query(value) and value in self.names
+                    valid = title_query(value) and value in self.names and value in CANONICAL_TITLES
                 elif tool == 'search_ordinances':
-                    valid = title_query(value, ordinance=True) and value in self.names
+                    valid = title_query(value, ordinance=True) and value in self.names and value in CANONICAL_TITLES
                 else:
                     valid = bool(re.fullmatch('[가-힣]{1,10}', value))
                 if not valid:
