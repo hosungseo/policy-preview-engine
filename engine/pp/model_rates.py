@@ -6,7 +6,11 @@ FALLBACK = 'claude-haiku-4-5-20251001'
 # Official Anthropic pricing, confirmed 2026-11-28. USD per million tokens.
 SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing'
 TIERS = {DEFAULT: ((100000, (.10, .50)), (None, (.50, 2.50))),
-         FALLBACK: ((None, (1.0, 5.0)),)}
+         FALLBACK: ((None, (1.0, 5.0)),),
+         'gpt-6-luna': ((None, (.10,.50)),),
+         'gemini-3.5-flash-lite': ((None,(.30,2.50)),),
+         'solar-mini-4': ((None,(.10,.40)),),
+         'solar-mini-4-260922': ((None,(.10,.40)),)}
 
 
 class Rates(tuple):

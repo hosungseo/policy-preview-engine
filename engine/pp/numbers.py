@@ -7,7 +7,7 @@ import math
 import os
 from datetime import date
 
-from . import budget, config, jev, mcp_setup, public_rules, visit_shared
+from . import budget, config, jev, mcp_setup, public_rules, visit_shared, decision
 
 SCHEMA = "pp.run/4"
 DEFAULT_DECISION_SAMPLE = 3000
@@ -66,9 +66,18 @@ def enabled(credentials=None):
         return True
     if jev.provider() == "mock":
         return True
-    # Request-local TypeSafe credentials take precedence; Solar Decide uses its own key.
-    if credentials is not None and jev.provider() != "upstage":
-        return bool(credentials.typesafe)
+    if credentials is not None:
+        from . import providers
+        selected=providers.resolve_config().decision
+        selected.require_contract()
+        if selected.provider=='none':
+            return False
+        if selected.provider=='local':
+            return True
+        if selected.provider=='typesafe':
+            return bool(credentials.typesafe)
+        credentials.require('decision')
+        return True
     return jev.available()
 
 
@@ -85,6 +94,8 @@ def _plan(policy_text, sample, requested, credentials=None):
     mock = mcp_setup.mock_mode() or jev.provider() == "mock"
     # Three typed questions per persona (base, control wording, reversed options).
     tokens = n * (len(policy_text) + 2200) if active else 0
+    if active and jev.provider() == "upstage":
+        tokens = n * math.ceil((len(policy_text.encode()) + 2200) * 1.5)
     usd = 0 if mock else tokens * jev.price_per_m_input() / 1_000_000
     return {"available": active, "requested_n": n, "n": n if active else 0,
             "model": "mock" if mock else jev.model(), "provider": "mock" if mock else jev.provider(),
@@ -134,10 +145,25 @@ def judge(policy_text, people):
                 raise jev.JevError("invalid stance probabilities")
             vectors[key] = {k: p[k] / sum(p.values()) for k in STANCES}
         return {**metadata(person), "probabilities": vectors["base"], "control": vectors["control"],
-                "reversed": vectors["reversed"], "stance": max(STANCES, key=vectors["base"].get), "source": "decision_model"}
+                "reversed": vectors["reversed"], "stance": decision.choice(vectors["base"]), "source": "decision_model",
+                "provider": jev.provider(), "model": jev.model(), "measurement_kind": "native_distribution", "adapter_version": "byok/1/2026-11-28"}
     workers = budget.current().limits.max_concurrency if budget.current() else 8
     with budget.ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(one, people))
+        futures=[pool.submit(one,p) for p in people]
+        rows=[]
+        failure=None
+        for future in futures:
+            try:
+                rows.append(future.result())
+            except budget.BudgetExceeded:
+                raise
+            except Exception as exc:
+                failure=exc
+        if failure is not None:
+            error=jev.JevError('decision_incomplete')
+            error.decision_status=dict(requested_n=len(people),completed_n=len(rows),failed_n=len(people)-len(rows),refused_n=0)
+            raise error from None
+        return rows
 
 
 def distribution(rows):

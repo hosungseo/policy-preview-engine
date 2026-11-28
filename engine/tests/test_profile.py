@@ -105,3 +105,16 @@ def test_flash_is_labelled_and_never_borrows_solar_decide_accuracy(monkeypatch):
     monkeypatch.setenv("PP_JEV_MODEL", "solar-decide")
     assert profile.current()["decision"]["name"].startswith("Upstage Solar Decide (")
     assert profile.holdout()["mae_pp"] == 10.7
+
+
+def test_public_korean_profile_uses_allowlisted_upstage_and_stays_probe_pending(monkeypatch):
+    _clear_profile_env(monkeypatch)
+    monkeypatch.setenv('PP_SENTENCE_PROVIDER','upstage')
+    monkeypatch.setenv('PP_DECISION_PROVIDER','upstage')
+    monkeypatch.setenv('PP_UPSTAGE_REGION','kr')
+    got=profile.current()
+    assert got['sentence']['model']=='solar-mini-4'
+    assert got['decision']['model']=='solar-decide'
+    assert got['probe_status']=='probe pending'
+    assert '실측 전' in got['label']
+    assert 'EXAONE' not in str(got)

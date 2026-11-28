@@ -105,7 +105,7 @@ def test_transport_token_limit_usage_and_full_system_reservation(monkeypatch):
         seen.append(body)
         assert body["max_tokens"] == 7
         assert body["system"] == "system extra rules"
-        return io.BytesIO(json.dumps({"content": [{"type": "text", "text": '{"ok":true}'}],
+        return io.BytesIO(json.dumps({"stop_reason":"end_turn", "content": [{"type": "text", "text": '{"ok":true}'}],
             "usage": {"input_tokens": 20, "output_tokens": 5}}).encode())
     monkeypatch.setattr(service, "_anthropic_open", respond)
     monkeypatch.setenv("PP_LLM_PROVIDER", "mock")
@@ -144,14 +144,11 @@ def test_request_scope_fixed_typesafe_endpoint_and_no_fallback(monkeypatch):
     assert jev.provider() == "upstage"
 
 
-def test_request_transport_identity_overrides_ambient_provider(fake_models, monkeypatch):
+def test_public_transport_rejects_legacy_arbitrary_compatibility_selector(fake_models, monkeypatch):
+    from pp import providers
     monkeypatch.setenv("PP_LLM_PROVIDER", "openai")
-    monkeypatch.delenv("PP_LLM_MODEL", raising=False)
-    monkeypatch.delenv("PP_LLM_MODEL_REACT", raising=False)
-    monkeypatch.delenv("PP_LLM_MODEL_SYNTH", raising=False)
-    result = service.run_policy(POLICY, sample=12)
-    evidence(result)
-    assert result["execution_inputs"]["models"]["model"] == service.MODEL
+    with pytest.raises(providers.ProviderError, match="unsupported_provider"):
+        service.run_policy(POLICY, sample=12)
     assert llm.provider() == "openai"
 
 

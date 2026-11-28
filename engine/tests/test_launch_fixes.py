@@ -59,7 +59,8 @@ def test_government_lookalike_email_is_masked():
 def test_quote_uses_the_execution_recipient(monkeypatch):
     monkeypatch.setattr(mcp_setup, 'mock_mode', lambda: False)
     monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
-    monkeypatch.setenv('PP_JEV_URL', 'http://127.0.0.1:9321')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
+    monkeypatch.setenv('PP_DECISION_PROVIDER', 'typesafe')
     credentials = service.Credentials(typesafe='fake-credential')
     rows = recipients.ask(credentials, {'available': True})
     distribution = next(row for row in rows if row['stage'] == 'distribution')

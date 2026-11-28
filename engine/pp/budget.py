@@ -225,12 +225,12 @@ class Budget:
                 handle.close()
 
     @contextmanager
-    def attempt(self, role, payload, *, mock=False, cli=False):
+    def attempt(self, role, payload, *, mock=False, cli=False, prepared=None):
         with self.slots:
-            rate = None if cli else prices("jev" if role.startswith("jev:") else "llm", mock)
+            rate = prepared.rates if prepared else None if cli else prices("jev" if role.startswith("jev:") else "llm", mock)
             task = role.partition(":")[2] if role.startswith("llm:") else None
             _task.set(task)  # check_output runs after this attempt, in this thread's context.
-            reserved = call_reservation(task, payload, rate, limits=self.limits) if rate else None
+            reserved = prepared.reservation if prepared else call_reservation(task, payload, rate, limits=self.limits) if rate else None
             with self.lock:
                 spent = self.spent
                 cap = self.limits.max_cost_usd
@@ -238,7 +238,7 @@ class Budget:
                     (cap is not None and (reserved is None or cli or spent + reserved > cap))):
                     self.stopped = True
                     raise BudgetExceeded("run limit reached or monetary cost cannot be bounded; use a new run or explicit limits")
-                entry = {"role": role, "reserved_usd": reserved, "status": "unknown"}
+                entry = {"role": role, "reserved_usd": reserved, "status": "unknown", **(prepared.receipt() if prepared else {})}
                 self.entries.append(entry)
                 index = len(self.entries) - 1
                 self.spent += reserved or 0
@@ -261,9 +261,13 @@ class Budget:
                         if inp is not None and (out is not None or rate[1] == 0):
                             from .model_rates import for_input
                             actual_rate = for_input(rate, max(0, int(inp)))
-                            cost = (max(0, int(inp)) * actual_rate[0] + max(0, int(out or 0)) * actual_rate[1]) / 1e6
+                            cost = (prepared.actual_cost(max(0,int(inp)),max(0,int(out or 0))) if prepared else
+                                    (max(0, int(inp)) * actual_rate[0] + max(0, int(out or 0)) * actual_rate[1]) / 1e6)
                             self.unknown -= 1
                             entry.update(status="known", cost_usd=cost, usage=usage)
+                            if prepared and cost > reserved:
+                                entry["overrun"] = True
+                                self.stopped = True
                             self.spent = math.fsum(e.get("cost_usd", e["reserved_usd"]) or 0 for e in self.entries)
                             if self.limits.max_cost_usd is not None and self.spent >= self.limits.max_cost_usd and cost:
                                 self.stopped = True

@@ -36,9 +36,7 @@ def real_fake(tmp_path, monkeypatch):
         if any(part in name for part in ('API_KEY', 'TOKEN', 'SECRET', 'PASSWORD')) or name in {'PP_SAFETY_GATE_URL', 'PP_SAFETY_GATE', 'PP_LAW_CHECK_DIR'}:
             monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path / 'data'))
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'openai')
-    monkeypatch.setenv('PP_LLM_BASE_URL', 'https://unused.invalid/v1')
-    monkeypatch.setenv('PP_JEV_URL', 'https://unused.invalid/judge')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_PERSONA_DB', str(tmp_path / 'missing.db'))
     monkeypatch.setenv('PP_PERSONA_SOURCE', 'external')
     def forbidden(*args, **kwargs):
@@ -49,7 +47,7 @@ def real_fake(tmp_path, monkeypatch):
     monkeypatch.setattr(service.panel_provider, 'provide', forbidden)
     monkeypatch.setattr(service, 'jev_panel', type('NoPanel', (), {'check_clarity': forbidden}))
     # The fake adapter needs no key. Production credential checks are tested separately.
-    monkeypatch.setattr(service.Credentials, 'require', lambda self: None)
+    monkeypatch.setattr(service.Credentials, 'require', lambda self, *a, **kw: None)
     calls, responses = [], []
     def factory(credentials):
         assert credentials.anthropic == credentials.typesafe == ''
@@ -109,7 +107,7 @@ def test_real_review_no_panel_masking_transport_and_settlement(real_fake):
 
 def test_production_review_still_requires_a_key_without_creating_paid_state(tmp_path, monkeypatch):
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'openai')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     jobs = Jobs()
     try:
@@ -268,7 +266,7 @@ def test_real_anthropic_adapter_uses_fixed_endpoint_and_task_cap(real_fake, monk
         def __exit__(self, *args):
             pass
         def read(self):
-            return json.dumps({'content': [{'type': 'text', 'text': json.dumps({'findings': [finding()]})}],
+            return json.dumps({'stop_reason':'end_turn', 'content': [{'type': 'text', 'text': json.dumps({'findings': [finding()]})}],
                                'usage': {'input_tokens': 100, 'output_tokens': 100}}).encode()
     def fake(request, **kwargs):
         requests.append((request.full_url, json.loads(request.data), dict(request.header_items())))
@@ -311,7 +309,7 @@ def test_real_stdio_protocol_without_keys_or_panel(real_fake, tmp_path):
         'def forbidden(*a, **kw): raise AssertionError("external network forbidden")\n'
         'socket.socket.connect = forbidden\nsocket.create_connection = forbidden\n'
         'from pp import budget, service\n'
-        'service.Credentials.require = lambda self: None\n'
+        'service.Credentials.require = lambda self, *a, **kw: None\n'
         'def fake(task, system, prompt, model, timeout):\n'
         '    budget.record_usage({"input_tokens":100,"output_tokens":100})\n'
         f'    return {response!r}\n'

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from concurrent.futures import as_completed
 from .budget import ThreadPoolExecutor
@@ -49,6 +50,26 @@ def normalize_reaction(d: dict) -> dict:
     }
 
 
+def unstated_transport_inference(reason, profile):
+    """Narrow regression guard, not a general semantic or stereotype classifier.
+
+    Reject an explicit demographic/occupation cause for an unstated transport habit.
+    A stated transport situation is left to the usual grounding and quote checks.
+    """
+    causal=r'(?:무직|실업|주부|노인|고령|여성|남성|저소득|농촌|[0-9]{2}대)(?:이?라(?:서)?|이므로|여서|어서|때문)'
+    transport=r'도시철도|지하철|대중교통|출퇴근'
+    return bool(re.search(causal,reason) and re.search(transport,reason) and not re.search(transport,profile))
+
+
+def validate_grounded_reaction(data, person):
+    clean=normalize_reaction(data)
+    profile='\n'.join(str(person.get(key,'')) for key in (
+        'profile','persona','professional_persona','family_persona','cultural_background'))
+    if unstated_transport_inference(clean['reason'],profile):
+        raise ValueError('unsupported_situation')
+    return clean
+
+
 def verify_quotes(reactions: list[dict], policy_text: str, segments: list[dict]) -> int:
     """Mark each reaction's trigger quote as verified (verbatim in the policy) or not."""
     mismatches = 0
@@ -94,7 +115,7 @@ def run_reactions(people: list[dict], policy_text: str, out_path: Path, *,
 
     def one(person: dict) -> dict:
         data = llm.complete_json("react", prompts.REACT_SYSTEM, prompt_for(person),
-                                 model=model, validate=normalize_reaction)
+                                 model=model, validate=lambda data: validate_grounded_reaction(data,person))
         return {"uuid": person["uuid"], "input_hash": hashes[person["uuid"]], **data}
 
     with ThreadPoolExecutor(max_workers=workers) as pool, open(out_path, "a", encoding="utf-8") as sink:

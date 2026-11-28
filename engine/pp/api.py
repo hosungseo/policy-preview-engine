@@ -78,10 +78,17 @@ def create_app(jobs: Jobs | None = None) -> FastAPI:
 
     @app.post("/runs", status_code=202)
     def start(body: PolicyRequest, x_anthropic_api_key: str | None = Header(default=None),
-              x_typesafe_api_key: str | None = Header(default=None)):
+              x_typesafe_api_key: str | None = Header(default=None),
+              x_openai_api_key: str | None = Header(default=None),
+              x_google_api_key: str | None = Header(default=None),
+              x_upstage_api_key: str | None = Header(default=None)):
         env = service.Credentials.from_env()
         keys = service.Credentials(env.anthropic if x_anthropic_api_key is None else x_anthropic_api_key,
-                                   env.typesafe if x_typesafe_api_key is None else x_typesafe_api_key)
+                                   env.typesafe if x_typesafe_api_key is None else x_typesafe_api_key,
+                                   env.openai if x_openai_api_key is None else x_openai_api_key,
+                                   env.gemini if x_google_api_key is None else x_google_api_key,
+                                   env.upstage if x_upstage_api_key is None else x_upstage_api_key,
+                                   env.local)
         try:
             return jobs.start(body.policy_text, body.sample, body.seed, keys, body.i_confirm_public,
                               body.limits, body.conditions, body.decision_sample, body.baseline)

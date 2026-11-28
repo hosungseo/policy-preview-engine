@@ -119,7 +119,7 @@ def _same_target(a, b):
 def run(version, requested, limits):
     from . import service
     mock = mcp_setup.mock_mode()
-    if not mock and llm.provider() != "anthropic":
+    if not mock and llm.provider() not in {"anthropic","openai","google","upstage"}:
         raise mcp_setup.SetupError("unsupported_provider")
     run_progress.report("preparing")
     # Number before masking: substitutions cannot change the line contract.

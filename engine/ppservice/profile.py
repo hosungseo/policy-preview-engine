@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 PROFILES = {
     "unknown": {"label": "서버 위치 확인 필요", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 서버 위치는 설치 담당자 확인이 필요합니다."},
     "global": {"label": "해외 모델", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 해외 API로 전송됩니다."},
-    "korean": {"label": "국산 모델(국내 리전 확인)", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 국내 리전 API로 전송됩니다."},
+    "korean": {"label": "한국 리전 선택(실측 전)", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 국내 리전 API로 전송됩니다."},
     "local": {"label": "로컬 모델", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요(기관 내부 별도 구축·보안심사 시에만 예외)."},
     "mock": {"label": "모의 실행", "use": "키 없이 화면과 흐름만 확인합니다. 공개·가상 문안만 입력하며 실제 AI 추론이 아닙니다."},
     "mixed": {"label": "혼합 구성", "use": "공개된 자료나 가상 정책 문안만 입력하세요. 발표 전 비공개 문안·개인정보는 넣지 마세요. 일부 요청이 해외 API로 전송될 수 있습니다."},
@@ -38,7 +38,7 @@ def _sentence() -> dict:
     if provider == "mock":
         return {"name": "모의 응답", "where": "mock"}
     if provider == "exaone":
-        return {"name": "LG EXAONE k-exaone_v2.5 (서버 위치 확인 필요)", "where": "unknown"}
+        return {"name": "제외 모델(v1 미지원)", "where": "unknown"}
     if provider == "openai":
         url = _env("PP_LLM_BASE_URL")
         name = _env("PP_LLM_MODEL", "OpenAI 호환 모델")
@@ -66,6 +66,20 @@ def _decision() -> dict:
 
 
 def current() -> dict:
+    if _env('PP_SENTENCE_PROVIDER') or _env('PP_DECISION_PROVIDER'):
+        from pp import providers
+        try:
+            selected=providers.resolve_config()
+        except providers.ProviderError:
+            return {'kind':'unknown',**PROFILES['unknown'],'sentence':{'name':'설정 확인 필요','where':'unknown'},
+                    'decision':{'name':'설정 확인 필요','where':'unknown'},'choices':[],'probe_status':'실측 전'}
+        def info(spec):
+            where='mock' if spec.provider=='mock' else 'korean' if spec.provider=='upstage' and spec.region=='kr' else 'local' if spec.provider=='local' else 'global'
+            return dict(name=spec.model,model=spec.model,where=where,probe_status=spec.probe_status,destination=spec.label)
+        sentence,decision=info(selected.sentence),info(selected.decision)
+        kind=sentence['where'] if sentence['where']==decision['where'] else 'mixed'
+        return dict(kind=kind,**PROFILES[kind],sentence=sentence,decision=decision,
+                    probe_status='probe pending',choices=[dict(kind=k,**PROFILES[k]) for k in ('global','korean','local')])
     sentence, decision = _sentence(), _decision()
     inferred = sentence["where"] if sentence["where"] == decision["where"] else "mixed"
     explicit = _env("PP_MODEL_PROFILE").lower()

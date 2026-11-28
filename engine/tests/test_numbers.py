@@ -119,7 +119,7 @@ def test_decision_sample_validation(value):
 
 
 def test_estimate_splits_costs_with_jev_and_upstage(monkeypatch):
-    monkeypatch.setenv("PP_LLM_PROVIDER", "api")
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("PP_JEV_PROVIDER", "upstage")
     monkeypatch.setenv("UPSTAGE_API_KEY", "fake-key")
     result = service.estimate(POLICY, decision_sample=5000)

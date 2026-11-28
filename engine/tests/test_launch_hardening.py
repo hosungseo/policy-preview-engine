@@ -157,20 +157,20 @@ def test_anthropic_urllib_does_not_follow_redirect(monkeypatch, status):
     with redirect_pair(status) as (url, hits):
         original = urllib.request.Request
         monkeypatch.setattr(urllib.request, 'Request', lambda ignored, *a, **kw: original(url, *a, **kw))
-        with pytest.raises(llm.LLMError):
+        with pytest.raises((llm.LLMError,__import__('pp.providers',fromlist=['ProviderError']).ProviderError)):
             service._api_transport(service.Credentials(anthropic=CANARY))('react', 'sys', 'draft', 'fake', 3)
-        assert len(hits) == 1
+        assert len(hits) == 0
 
 
 @pytest.mark.parametrize('provider,region,label', [('api', '', '서버 위치 확인 필요'),
-    ('upstage', 'global', '서버 위치 확인 필요'), ('upstage', 'kr', '국내(Upstage)')])
+    ('upstage', 'global', '서버 위치 확인 필요'), ('upstage', 'kr', '한국 리전 주소(실측 전')])
 def test_paid_quote_lists_actual_recipients(monkeypatch, provider, region, label):
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_JEV_PROVIDER', provider)
     monkeypatch.setenv('PP_UPSTAGE_REGION', region)
     monkeypatch.setenv('UPSTAGE_API_KEY', 'fake-upstage')
     monkeypatch.setenv('TYPESAFE_API_KEY', 'fake-typesafe')
-    quote = service.estimate('가상 접수 안내입니다.', credentials=service.Credentials(typesafe='fake-typesafe'))
+    quote = service.estimate('가상 접수 안내입니다.', credentials=service.Credentials(typesafe='fake-typesafe',upstage='fake-upstage'))
     recipients = quote['recipients']
     assert any(r['provider'] == 'Anthropic' and r['label'] == '해외 서버 전송(Anthropic, 미국)' for r in recipients)
     assert any(label in r['label'] and r['stage'] == 'distribution' for r in recipients)
@@ -236,7 +236,7 @@ def test_public_errors_and_cli_preview_do_not_echo_provider_body(monkeypatch, tm
     from pp.jobs import Jobs
     from pp.mcp_setup import error_payload
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_JEV_PROVIDER', 'api')
     monkeypatch.delenv('TYPESAFE_API_KEY', raising=False)
     error = error_payload(jev.JevError(CANARY))
@@ -259,14 +259,14 @@ def test_successful_anthropic_text_redacts_request_local_credentials(monkeypatch
     from io import StringIO
     key = 'request-local-fictional-canary'
     monkeypatch.setattr(service, '_anthropic_open', lambda *a, **kw: StringIO(json.dumps({
-        'content': [{'type': 'text', 'text': json.dumps({'reason': key})}],
+        'stop_reason':'end_turn', 'content': [{'type': 'text', 'text': json.dumps({'reason': key})}],
         'usage': {'input_tokens': 1, 'output_tokens': 1, 'headers': key}})))
     text = service._api_transport(service.Credentials(anthropic=key))('react', 's', 'p', 'm', 1)
     assert key not in text and '비밀값 숨김' in text
 
 
 def test_unknown_transport_llm_error_is_not_trusted(monkeypatch):
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setattr(llm.time, 'sleep', lambda *a: None)
     def fail(*a):
         raise llm.LLMError(CANARY)
@@ -285,7 +285,7 @@ def test_legal_notice_survives_bounded_cards_and_legacy_export(tmp_path, monkeyp
 def test_resolved_recipient_change_requires_new_consent(tmp_path, monkeypatch):
     from pp.jobs import Jobs
     monkeypatch.setenv('PP_DATA_DIR', str(tmp_path))
-    monkeypatch.setenv('PP_LLM_PROVIDER', 'cli')
+    monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
     monkeypatch.setenv('PP_JEV_PROVIDER', 'upstage')
     monkeypatch.setenv('UPSTAGE_API_KEY', 'fake-only')
     monkeypatch.setenv('PP_UPSTAGE_REGION', 'global')

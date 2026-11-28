@@ -12,7 +12,7 @@ from test_egm_mock_e2e import offline_env  # noqa: F401
 
 def test_fake_anthropic_real_law_run_is_metered_and_saved(monkeypatch, tmp_path):
     monkeypatch.setenv('PP_LLM_PROVIDER', 'anthropic')
-    monkeypatch.setattr(service.Credentials, 'require', lambda s: None)
+    monkeypatch.setattr(service.Credentials, 'require', lambda s, *a, **kw: None)
     original_client = law_mcp.Client
     monkeypatch.setattr(law_mcp, 'Client', lambda text, **kw: original_client(text, replay=law_mcp_stub.Replay()))
     calls = []

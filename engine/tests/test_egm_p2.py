@@ -23,7 +23,7 @@ def test_task_caps_match_transport_reservation_and_checks(monkeypatch, task, cap
         def __exit__(self, *args):
             pass
         def read(self):
-            return json.dumps({"content": [{"type": "text", "text": "{}"}], "usage": {"input_tokens": 10, "output_tokens": 1}}).encode()
+            return json.dumps({"stop_reason":"end_turn", "content": [{"type": "text", "text": "{}"}], "usage": {"input_tokens": 10, "output_tokens": 1}}).encode()
     def fake(request, **kwargs):
         requests.append(json.loads(request.data))
         return Response()

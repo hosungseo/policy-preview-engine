@@ -25,7 +25,7 @@ SECRET = "fake-key-must-never-appear-in-output"
 def fake_models(persona_db, monkeypatch):
     # This fixture exercises the real API adapter with an offline fake transport.
     # Genuine keyless mock mode is covered separately without transport patches.
-    monkeypatch.setenv("PP_LLM_PROVIDER", "cli")
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", SECRET)
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     def fake(task, system, prompt, model, timeout):
@@ -180,7 +180,7 @@ def test_http_model_transport_keeps_key_in_headers_and_redacts_failures(monkeypa
     def respond(request, **kwargs):
         assert request.get_header("X-api-key") == SECRET
         assert SECRET.encode() not in request.data
-        return io.BytesIO(json.dumps({"content": [{"type": "text", "text": '{"ok": true}'}]}).encode())
+        return io.BytesIO(json.dumps({"stop_reason":"end_turn", "content": [{"type": "text", "text": '{"ok": true}'}]}).encode())
     monkeypatch.setattr(service, "_anthropic_open", respond)
     call = service._api_transport(service.Credentials(SECRET))
     assert json.loads(call("react", "system", POLICY, service.MODEL, 5)) == {"ok": True}
@@ -188,7 +188,7 @@ def test_http_model_transport_keeps_key_in_headers_and_redacts_failures(monkeypa
         raise urllib.error.HTTPError("https://api.anthropic.com", 401, SECRET, {}, io.BytesIO(SECRET.encode()))
     monkeypatch.setattr(service, "_anthropic_open", fail)
     with pytest.raises(llm.LLMError) as exc:
-        call("react", "system", POLICY, service.MODEL, 5)
+        service._api_transport(service.Credentials(SECRET))("react", "system", POLICY, service.MODEL, 5)
     assert SECRET not in str(exc.value)
 
 

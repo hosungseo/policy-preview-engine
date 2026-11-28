@@ -29,41 +29,42 @@ def local_address(url):
         return False
 
 
+def _row(spec,stage,payload,optional=False):
+    from . import providers
+    selected=providers.resolve_config()
+    training=('유료 프로젝트 사용자 확인: 비학습 정책 적용 여부는 계정에서 확인' if selected.google_billing=='paid' else
+              '유료 프로젝트 미확인: 무료 등급은 학습·사람 검토 가능') if spec.provider=='google' else '일반 API 비학습 정책, 계정 약관·보관 조건 확인'
+    return dict(stage=stage,provider={'anthropic':'Anthropic','openai':'OpenAI','google':'Google','upstage':'Upstage','typesafe':'TypeSafe'}.get(spec.provider,spec.provider),
+                label=spec.label,payload=payload,optional=optional,model=spec.model,role=spec.role,region=spec.region,
+                training_policy=training,contract_status=spec.readiness,probe_status=spec.probe_status,
+                price_revision=spec.price.id+':'+spec.price.source_revision,token_bound_status=spec.token_bound.status)
+
+
 def review(mock=False):
-    return [dict(stage='review', provider='mock' if mock else 'Anthropic',
-                 label='외부 전송 없음(0원 체험)' if mock else ANTHROPIC,
-                 payload='외부 전송 없음' if mock else '가린 문안·줄 번호·관점 지시문', optional=False)]
+    from . import providers
+    selected=providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mock else providers.resolve_config()
+    return [_row(selected.sentence,'review','외부 전송 없음' if mock else '가린 문안·줄 번호·관점 지시문')]
 
 
 def law_check(mock=False):
-    return [dict(stage=stage, provider='mock' if mock else provider,
-                 label='외부 전송 없음(0원 체험)' if mock else label,
-                 payload='외부 전송 없음' if mock else payload, optional=False)
-            for stage, provider, label, payload in (
-                ('law_extract', 'Anthropic', ANTHROPIC, '가린 공고 문안·주장 추출 지시문'),
-                ('law_judge', 'Anthropic', ANTHROPIC, '가린 주장 한 건·받은 법령 원문·기계 대조·적용 기간'),
-                ('law_mcp', '국가법령정보센터', UNKNOWN, '명시된 법령·조례명과 조문 번호·시행일·엔진 조립 인용만(공고 본문 전송 금지, 겹치는 제목·조회값은 결과에 바이트로 기록)'))]
+    rows=[]
+    for stage,payload in (('law_extract','가린 공고 문안·주장 추출 지시문'),('law_judge','가린 주장 한 건·받은 법령 원문·기계 대조·적용 기간')):
+        row=review(mock)[0];row.update(stage=stage,payload='외부 전송 없음' if mock else payload);rows.append(row)
+    rows.append(dict(stage='law_mcp',provider='mock' if mock else '국가법령정보센터',label='외부 전송 없음(0원 체험)' if mock else UNKNOWN,
+                     payload='외부 전송 없음' if mock else '명시된 법령·조례명과 조문 번호·시행일·엔진 조립 인용만(공고 본문 전송 금지, 겹치는 제목·조회값은 결과에 바이트로 기록)',optional=False))
+    return rows
 
 
-def ask(credentials, decision):
-    from . import jev, mcp_setup
+def ask(credentials,decision):
+    from . import providers,mcp_setup
     if mcp_setup.mock_mode():
-        return [dict(stage='all', provider='mock', label='외부 전송 없음(0원 체험)', payload='외부 전송 없음', optional=False)]
-    rows = [dict(stage='reasons', provider='Anthropic', label=ANTHROPIC,
-                 payload='가린 문안·합성 인물 설정·반응 수집과 정리 지시문', optional=False)]
+        return [dict(stage='all',provider='mock',label='외부 전송 없음(0원 체험)',payload='외부 전송 없음',optional=False)]
+    selected=providers.resolve_config()
+    rows=[_row(selected.sentence,'reasons','가린 문안·이름을 뺀 합성 인물 설정·반응 수집과 정리 지시문')]
     if decision['available']:
-        with jev.ask_transport(credentials):
-            provider, custom, url = jev.provider(), jev.custom_endpoint(), jev.api_url()
-        name = 'Upstage' if provider == 'upstage' else '사용자 지정 판단 모델' if custom else 'TypeSafe'
-        label = ('국내(Upstage)' if provider == 'upstage' and jev.upstage_is_korean_region() else
-                 '로컬 주소(기관 내부 처리 여부는 설치 담당자 확인)' if custom and local_address(url) else UNKNOWN)
-        rows.append(dict(stage='distribution', provider=name, label=label,
-                         payload='가린 문안·합성 인물 설정·판단 질문과 선택지', optional=True))
+        rows.append(_row(selected.decision,'distribution','가린 문안·이름을 뺀 합성 인물 설정·세 문항과 선택지',True))
     if credentials.typesafe:
-        mock = jev.provider() == 'mock'
-        rows.append(dict(stage='clarity', provider='mock' if mock else 'TypeSafe',
-                         label='외부 전송 없음(0원 체험)' if mock else UNKNOWN,
-                         payload='외부 전송 없음' if mock else '가린 문안 조항·명료성 질문', optional=True))
+        rows.append(_row(providers._model('typesafe','decision'),'clarity','가린 문안 조항·명료성 질문',True))
     return rows
 
 

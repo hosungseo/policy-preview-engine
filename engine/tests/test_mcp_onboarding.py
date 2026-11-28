@@ -65,7 +65,7 @@ def test_rejections_show_word_and_location(text, fragment, column):
 
 @pytest.mark.parametrize("name", mcp_setup.EXAMPLES)
 def test_try_example_completes_offline_even_in_real_mode(offline, monkeypatch, name):
-    monkeypatch.setenv("PP_LLM_PROVIDER", "cli")
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("PP_JEV_PROVIDER", "api")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-use-or-show-this-key")
     monkeypatch.setenv("TYPESAFE_API_KEY", "must-not-use-or-show-this-jev-key")
@@ -103,7 +103,7 @@ def test_setup_and_missing_key_panel_are_distinct(offline, monkeypatch):
     ready = mcp_setup.check_setup()
     assert ready["ready"] and ready["free_trial_available"]
     assert ready["mode"] == "mock" and not ready["panel"]["available"]
-    monkeypatch.setenv("PP_LLM_PROVIDER", "cli")
+    monkeypatch.setenv("PP_LLM_PROVIDER", "anthropic")
     state = mcp_setup.check_setup()
     assert not state["ready"]
     assert {p["code"] for p in state["problems"]} == {"missing_model_key", "panel_not_ready"}

@@ -1,21 +1,24 @@
 """Immutable public BYOK registry. Resolving a configuration never opens a connection."""
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 import hashlib
 import ipaddress
 import json
 import os
 from urllib.parse import urlsplit
+from .mcp_setup import SetupError
 
 REVISION = 'byok/1/2026-11-28'
 BOUND_REVISION = 'bytes/1/2026-11-28'
 _snapshot = ContextVar('pp_provider_config', default=None)
 
 
-class ProviderError(ValueError):
+class ProviderError(SetupError):
     """Only fixed engine codes, never environment values or remote error text."""
+    def __str__(self):
+        return self.code
 
 
 @dataclass(frozen=True)
@@ -179,7 +182,7 @@ def resolve_config(env=None):
         return (env.get(name) or default).strip()
     if get('PP_LLM_PROVIDER').lower() == 'mock':
         return ResolvedConfig(_model('mock', 'sentence'), _model('mock', 'decision'), 'mock', False, '', '')
-    if get('PP_LLM_PROVIDER').lower() not in {'', 'anthropic'}:
+    if get('PP_LLM_PROVIDER').lower() not in {'', 'anthropic', 'api'}:
         raise ProviderError('unsupported_provider')
     if any(get(k) for k in ('PP_LLM_BASE_URL', 'PP_LLM_API_KEY')):
         raise ProviderError('unsupported_endpoint')
@@ -231,7 +234,7 @@ def use_config(config=None):
 class PreparedRequest:
     spec: ModelSpec
     task: str
-    body: bytes = __import__('dataclasses').field(repr=False)
+    body: bytes = field(repr=False)
     output_cap: int
     input_bound: int
     schema_hash: str
@@ -250,6 +253,11 @@ class PreparedRequest:
         rates = self.spec.price.rates(inp)
         return float((Decimal(inp)*rates[0]+Decimal(out)*rates[1])/1000000)
 
+    @property
+    def cache_key(self):
+        header=json.dumps(asdict(self.spec),sort_keys=True).encode()
+        return hashlib.sha256(header+b'\0'+self.adapter_version.encode()+b'\0'+self.schema_hash.encode()+b'\0'+self.body).hexdigest()
+
     def receipt(self):
         return dict(provider=self.spec.provider, role=self.spec.role, model=self.spec.model,
                     price_revision=self.spec.price.id+':'+self.spec.price.source_revision,
@@ -258,3 +266,30 @@ class PreparedRequest:
                     adapter_version=self.adapter_version, schema_hash=self.schema_hash,
                     region=self.spec.region, measurement_kind=self.spec.measurement_kind,
                     probe_status=self.spec.probe_status)
+
+
+def role_status(spec,credentials=None):
+    present=(bool(credentials.key_for(spec.provider).strip()) if credentials is not None else
+             bool(os.environ.get(spec.key_env,'').strip()) if spec.key_env else False)
+    no_key=spec.provider in {'mock','none','local'}
+    issues=[]
+    if spec.readiness=='contract_pending':
+        issues.append('provider_contract_pending')
+    if not no_key and not present:
+        issues.append('missing_model_key' if spec.provider=='anthropic' else 'missing_'+spec.provider+'_key')
+    return dict(provider=spec.provider,model=spec.model,destination=spec.label,region=spec.region,
+                key_env=spec.key_env,key_present=present,key_valid='unknown',configuration_ready=not issues,
+                contract_status=spec.readiness,probe_status=spec.probe_status,measurement_kind=spec.measurement_kind,
+                token_bound_status=spec.token_bound.status,issues=issues)
+
+
+def frozen_config(fn):
+    """Freeze a boundary once, including its queued and nested worker threads."""
+    from functools import wraps
+    @wraps(fn)
+    def wrapped(*args,**kwargs):
+        from . import mcp_setup
+        selected=resolve_config({'PP_LLM_PROVIDER':'mock'}) if mcp_setup.mock_mode() else resolve_config()
+        with use_config(selected):
+            return fn(*args,**kwargs)
+    return wrapped

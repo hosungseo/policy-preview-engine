@@ -1,4 +1,5 @@
-"""MCP review workflow with reserved, independent Anthropic or mock execution."""
+"""MCP review workflow with reserved, independent provider or mock execution."""
+from . import providers
 from copy import deepcopy
 from dataclasses import asdict
 import json
@@ -36,7 +37,10 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     masked_text, masked, _ = pii_mask.mask(numbered)
     payloads = [[system + public_rules.SYSTEM_RULES_REVIEW, prompt]
                 for system, prompt in (prompts.review_lens(lens, masked_text) for lens in requested)]
-    bounds = [budget.call_reservation("review_lens", payload, rate, limits=budget.Limits(**normalized)) for payload in payloads]
+    from .provider_adapters import sentence
+    from . import providers
+    bounds = ([budget.call_reservation("review_lens", payload, rate, limits=budget.Limits(**normalized)) for payload in payloads] if mock else
+              [sentence.prepare(providers.resolve_config().sentence,"review_lens",*payload,budget.Limits(**normalized)).reservation for payload in payloads])
     high = math.ceil((math.fsum(bounds) + max(2, math.ceil(len(bounds) * .2)) * max(bounds)) * 10000) / 10000
     mid = sum((len(system) + len(prompt)) * rate[0] + min(1500, normalized["max_output_tokens"]) * rate[1] for system, prompt in payloads) / 1e6
     if normalized["max_cost_usd"] is not None and normalized["max_cost_usd"] < high:
@@ -45,7 +49,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
     quote = dict(kind="review", mode="mock" if mock else "real", estimated_cost_usd=dict(low=mid / 2, mid=mid, high=high),
                  estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 120), masked=masked,
                  recipients=recipients.review(mock),
-                 destinations=["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
+                 destinations=[r["label"] for r in recipients.review(mock)],
                  requires_consent=not mock, budget_limits=normalized, model="mock" if mock else service.active_model(),
                  transfer_notice="" if mock else "개인정보가 담긴 문안을 해외 서버로 보내면 개인정보 보호법 제28조의8(국외 이전) 요건이 따릅니다. 공무원 성명·직위 외 개인정보는 넣지 마세요.",
                  **({"cap_check": {"mode": "mock_bypass"}, "trial_notice": mcp_setup.TRIAL_NOTICE} if mock else {}))
@@ -57,6 +61,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, lenses=None, 
 
 
 class ReviewExperience:
+    @providers.frozen_config
     def estimate_review(self, policy_text=None, *, kind="review", from_id=None, public_check=None, lenses=None, limits=None):
         if kind == 'law_check':
             from . import law_check
@@ -108,7 +113,7 @@ class ReviewExperience:
             initial = summary_card.review_response(initial)
             self._runs[run_id] = initial
             self._plans.items[plan_id]["run_id"] = run_id
-            self._pool.submit(self._run_review, run_id, version_id, deepcopy(settings), reservation, credentials)
+            self._submit(self._run_review, run_id, version_id, deepcopy(settings), reservation, credentials)
             return public_rules.envelope(deepcopy(initial))
         except BaseException:
             try:

@@ -1,7 +1,7 @@
 """Ephemeral run handles with persistent local EGM case artifacts."""
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from .budget import ThreadPoolExecutor
 from copy import deepcopy
 from threading import Lock
 from uuid import uuid4
@@ -12,7 +12,7 @@ from .run_experience import RunExperience
 from .run_plans import Plans
 from .review_experience import ReviewExperience
 
-from . import monthly, public_rules, service, mcp_setup
+from . import monthly, public_rules, service, mcp_setup, providers
 
 
 class Jobs(ReviewExperience, RunExperience):
@@ -30,6 +30,7 @@ class Jobs(ReviewExperience, RunExperience):
         self._started_at = {}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pp-run")
 
+    @providers.frozen_config
     def start(self, policy_text: str, sample: int = service.DEFAULT_SAMPLE, seed: int = 42,
               credentials: service.Credentials | None = None, i_confirm_public: bool = False, limits=None,
               conditions=None, decision_sample=None, baseline=None) -> dict:
@@ -54,12 +55,17 @@ class Jobs(ReviewExperience, RunExperience):
                 self._run_locks[run_id] = reservation.handle
             self._runs[run_id] = initial
             try:
-                self._pool.submit(self._run, run_id, policy_text, sample, seed, credentials, i_confirm_public,
+                self._submit(self._run, run_id, policy_text, sample, seed, credentials, i_confirm_public,
                                   limits, deepcopy(conditions), decision_sample, deepcopy(baseline), reservation)
             except BaseException:
                 self._enqueue_failed(run_id, reservation)
                 raise
             return deepcopy(initial)
+
+    def _submit(self, fn, *args):
+        selected=providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mcp_setup.mock_mode() else providers.resolve_config()
+        with providers.use_config(selected):
+            return self._pool.submit(fn,*args)
 
     def _run(self, run_id, policy_text, sample, seed, credentials, i_confirm_public, limits, conditions=None, decision_sample=None, baseline=None, reservation=None):
         with self._lock:

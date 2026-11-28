@@ -19,7 +19,7 @@ def save_case(value, path=None):
             audit = record.directory / 'releases.jsonl'
             data = dict(case=index, artifacts=artifacts, human_check="실제 사람 확인 전",
                         releases=[json.loads(line) for line in audit.read_text(encoding="utf-8").splitlines()] if audit.exists() else [],
-                        recipients=recipients.review(index['mode'] == 'mock'), legal_notice=mcp_copy.REVIEW_LEGAL_NOTICE)
+                        recipients=[], legal_notice=mcp_copy.REVIEW_LEGAL_NOTICE)
             for artifact in artifacts.values():
                 for recipient in artifact.get('recipients', []):
                     if recipient not in data['recipients']:

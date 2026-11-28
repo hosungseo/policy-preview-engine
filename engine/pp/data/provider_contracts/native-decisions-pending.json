@@ -1,0 +1,8 @@
+{
+  "revision": "byok/1/2026-11-28",
+  "fixtures_kind": "pending official examples, not guessed wire fixtures",
+  "contracts": [
+    {"provider": "openai", "model": "gpt-6-luna", "path": "/v1/decisions", "status": "contract_pending", "official_request": null, "official_response": null, "source": "https://developers.openai.com/api/docs/guides/decisions", "wire_calls_per_person_when_confirmed": 3},
+    {"provider": "google", "model": "gemini-decision-1", "path": "/v1beta/decisions", "status": "contract_pending", "official_request": null, "official_response": null, "source": "https://ai.google.dev/gemini-api/docs/models/gemini-decision-1", "wire_calls_per_person_when_confirmed": 3}
+  ]
+}

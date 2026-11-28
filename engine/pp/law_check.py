@@ -68,9 +68,14 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, limits=None, 
     rate = (0, 0) if mock else service.model_prices()['llm']
     masked, counts, _ = pii_mask.mask(policy_text)
     payload = [system('law_extract', mock), json.dumps(dict(notice=masked), ensure_ascii=False)]
-    extract = budget.call_reservation('law_extract', payload, rate, limits=budget.Limits(**normalized))
+    from . import providers
+    from .provider_adapters import sentence
+    spec=providers.resolve_config().sentence
+    extract = budget.call_reservation('law_extract', payload, rate, limits=budget.Limits(**normalized)) if mock else sentence.prepare(spec,'law_extract',*payload,budget.Limits(**normalized)).reservation
     judge = ((JUDGE_BYTES + 1024) * rate[0] + min(1000, normalized['max_output_tokens']) * rate[1]) / 1e6
-    high = math.ceil((extract + judge * 15) * 10000) / 10000
+    if not mock and spec.provider != 'anthropic':
+        judge=sentence.prepare(spec,'law_judge','','x'*JUDGE_BYTES,budget.Limits(**normalized)).reservation
+    high = math.ceil((extract + judge * 12 + 3*max(extract,judge)) * 10000) / 10000
     mid = ((sum(map(len, payload)) * rate[0] + min(700, normalized['max_output_tokens']) * rate[1]) +
            6 * (2900 * rate[0] + min(650, normalized['max_output_tokens']) * rate[1])) / 1e6
     if normalized['max_cost_usd'] < high:
@@ -79,7 +84,7 @@ def estimate(policy_text=None, *, from_id=None, public_check=None, limits=None, 
     quote = dict(kind='law_check', mode='mock' if mock else 'real', model='mock' if mock else service.active_model(),
                  estimated_cost_usd=dict(low=mid / 2, mid=mid, high=high), estimated_seconds=dict(low=1 if mock else 30, high=1 if mock else 600),
                  masked=counts, recipients=recipients.law_check(mock), budget_limits=normalized,
-                 destinations=['외부 전송 없음(0원 체험)'] if mock else [recipients.ANTHROPIC, '법령 MCP · 서버 위치 확인 필요'], requires_consent=not mock,
+                 destinations=list(dict.fromkeys(r['label'] for r in recipients.law_check(mock))), requires_consent=not mock,
                  transfer_notice='' if mock else '개인정보가 담긴 문안을 해외 서버로 보내면 개인정보 보호법 제28조의8(국외 이전) 요건이 따릅니다. 공무원 성명·직위 외 개인정보는 넣지 마세요.')
     monthly.quote(quote, high, case.identity(from_id)[0] if from_id else None)
     settings = dict(kind='law_check', policy_text=policy_text if from_id is None else None, from_id=from_id,

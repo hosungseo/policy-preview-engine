@@ -65,6 +65,11 @@ def _env(name: str, default: str = "") -> str:
 def provider() -> str:
     if _transport_identity.get() is not None:
         return _transport_identity.get()[0]
+    if _env('PP_LLM_PROVIDER').lower() == 'mock':
+        return 'mock'
+    if _env('PP_SENTENCE_PROVIDER'):
+        from . import providers
+        return providers.resolve_config().sentence.provider
     return _env("PP_LLM_PROVIDER", "cli").lower()
 
 
@@ -212,6 +217,9 @@ def model_label(model: str, task: str | None = None) -> str:
     """The model actually used for a slot, for the run's record."""
     if _transport_identity.get() is not None and _transport_identity.get()[1]:
         return _transport_identity.get()[1]
+    if _env('PP_SENTENCE_PROVIDER'):
+        from . import providers
+        return providers.resolve_config().sentence.model
     if provider() == "openai":
         return http_model(model, task)
     if provider() == "exaone":
@@ -236,18 +244,28 @@ def complete_json(task: str, system: str, prompt: str, *, model: str,
     retries = budget.retries_limit(retries)
     for attempt in range(retries + 1):
         try:
-            with budget.attempt(f"llm:{task}", [system, prompt], mock=provider() == "mock" and _transport.get() is None, cli=provider() == "cli" and _transport.get() is None):
-                raw = _call(task, system, prompt, model, timeout)
+            transport = _transport.get()
+            if transport is None and _env('PP_SENTENCE_PROVIDER') and provider() != 'mock':
+                from . import service
+                transport = service._api_transport(service.Credentials.from_env())
+            prepared = transport.prepare(task, system, prompt, model) if hasattr(transport, "prepare") else None
+            with budget.attempt(f"llm:{task}", [system, prompt], prepared=prepared, mock=provider() == "mock" and _transport.get() is None, cli=provider() == "cli" and transport is None):
+                raw = transport.send(prepared, timeout) if prepared else _call(task, system, prompt, model, timeout)
             budget.check_output(raw)
             data = extract_json(raw)
             return validate(data) if validate else data
         except (LLMError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+            from . import providers
+            if isinstance(e,providers.ProviderError):
+                raise
             last = e
+            if str(e) in {'provider_contract_pending','unsupported_endpoint','model_opt_in_required'} or re.fullmatch(r'provider_http_(?:400|401|403)',str(e)):
+                break
             if provider() != "mock":
                 time.sleep(3 * (attempt + 1))
     # Local configuration errors remain actionable; arbitrary validator/provider text never leaves here.
     local_messages = {
-        'provider_output_truncated', 'provider_cli_failed', 'provider_json_missing', 'provider_json_invalid', 'provider_response_invalid',
+        'provider_contract_pending', 'unsupported_endpoint', 'model_opt_in_required', 'provider_connection_failed', 'provider_output_truncated', 'provider_cli_failed', 'provider_json_missing', 'provider_json_invalid', 'provider_response_invalid',
         'JSON root is not an object', 'PP_LLM_BASE_URL is not set', 'PP_LLM_MODEL is not set',
         'EXAONE_API_KEY is not set', 'PP_EXAONE_MAX_TOKENS must be an integer between 1 and 16384',
         'PP_EXAONE_MAX_TOKENS must be between 1 and 16384',

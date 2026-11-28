@@ -4,16 +4,17 @@ from dataclasses import asdict
 import os
 from uuid import uuid4
 
-from . import intent_check, lines, monthly, pii_mask, prompts, service
+from . import intent_check, lines, monthly, pii_mask, prompts, service, providers, provenance
 
 RECOMMENDATION = {'sample': 200, 'decision_sample': 3000, 'reason': '기본은 AI 반응 판단 3,000명과 문장 모델 이유 200명이며, 판단 상한은 5,000명입니다. 실제 사람 조사가 아닙니다.'}
 
 
 def environment(credentials):
-    return {'model': service.active_model(), 'clarity_enabled': bool(credentials.typesafe),
+    return {'resolved_providers': providers.resolve_config().fingerprint, 'model': service.active_model(), 'clarity_enabled': bool(credentials.typesafe),
             'decision_enabled': service.numbers.enabled(credentials),
             'providers': {k: os.environ.get(k) for k in ('PP_LLM_PROVIDER', 'PP_JEV_PROVIDER', 'PP_JEV_MODEL', 'PP_PERSONA_DB', 'PP_PERSONA_SOURCE', 'PP_DATA_DIR', 'PP_KRW_PER_USD', 'PP_CASE_CAP_KRW', 'PP_MONTHLY_CAP_KRW', 'UPSTAGE_BASE_URL', 'PP_UPSTAGE_REGION', 'PP_JEV_URL')},
             'law_flag': os.environ.get('PP_EGM_LAWCHECK'), 'law_source': os.environ.get('PP_LAW_CHECK_DIR'),
+            'reason_rules': provenance.input_hash(prompts.REACT_SYSTEM),
             'review_rules': ':'.join((prompts.review_fingerprint(), pii_mask.RULE, lines.RULE, intent_check.RULE))}
 
 
@@ -49,6 +50,10 @@ class Plans:
                 expected = service.normalize_conditions(settings[key]) if key == 'conditions' else settings[key]
                 if value != expected:
                     raise service.RequestError('확인한 견적과 실행 조건이 다릅니다. 바뀐 조건으로 estimate를 다시 호출하세요.')
-        if environment(credentials) != plan['environment']:
+        try:
+            current_environment = environment(credentials)
+        except providers.ProviderError:
+            raise service.RequestError('공급사 설정이 바뀌었습니다. estimate로 새 견적을 요청하세요.') from None
+        if current_environment != plan['environment']:
             raise service.RequestError('모델·체험 모드·패널 또는 명료성 점검 설정이 바뀌었습니다. estimate를 다시 호출하세요.')
         return settings, plan['run_id']

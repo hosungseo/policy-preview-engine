@@ -48,13 +48,16 @@ class SetupError(ValueError):
 def error_payload(exc: Exception) -> dict:
     """Never include remote exception text, submitted ids, paths or credential values."""
     from . import jev
-    code = (exc.code if isinstance(exc, SetupError) else
-            "model_opt_in_required" if isinstance(exc, jev.JevError) and "model_opt_in_required" in str(exc) else
+    from . import providers
+    code = (str(exc) if isinstance(exc, providers.ProviderError) and str(exc) in GUIDANCE else
+            exc.code if isinstance(exc, SetupError) else
+            "decision_incomplete" if isinstance(exc, jev.JevError) and str(exc)=="decision_incomplete" else
+            "model_opt_in_required" if isinstance(exc, (jev.JevError,llm.LLMError)) and "model_opt_in_required" in str(exc) else
             "internal_error" if isinstance(exc, KeyError) else
             "budget_exceeded" if isinstance(exc, budget.BudgetExceeded) else
             "panel_not_ready" if isinstance(exc, config.DataMissing) else "internal_error")
     safe = exc if isinstance(exc, SetupError) else SetupError(code)
-    return {"error": str(safe), "error_code": code, "code": code, "message": safe.message,
+    return {**getattr(exc,"decision_status",{}), "error": str(safe), "error_code": code, "code": code, "message": safe.message,
             "next_action": GUIDANCE[code][1], "free_alternative": FREE_ALTERNATIVE,
             "retryable": code in {"model_call_failed", "budget_exceeded"}}
 
@@ -71,7 +74,13 @@ def panel_ready() -> bool:
 
 def preflight(credentials, kind="ask") -> None:
     if not mock_mode():
-        credentials.require()
+        from . import providers
+        selected = providers.resolve_config()
+        credentials.require(resolved=selected)
+        if kind == 'ask':
+            selected.decision.require_contract()
+            if selected.decision.provider not in {'typesafe','local','none','mock'} or os.environ.get('PP_DECISION_PROVIDER') == 'typesafe':
+                credentials.require('decision', selected)
         if kind == "ask" and not panel_ready():
             from .service import RequestError
             raise RequestError(GUIDANCE["panel_not_ready"][0], "panel_not_ready")
@@ -120,13 +129,19 @@ def demo_panel() -> Path | None:
     return _panel.get()
 
 
+@contextmanager
 def model_transport(credentials, api_transport, *, system_rules=None):
+    from . import providers
     rules = public_rules.SYSTEM_RULES if system_rules is None else system_rules
-    if mock_mode():
-        return llm.use_transport(None, system_rules=rules, provider_name="mock", model="mock")
-    from . import service
-    return llm.use_transport(api_transport(credentials), system_rules=rules,
-                             provider_name="anthropic", model=service.active_model())
+    selected = providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mock_mode() else providers.resolve_config()
+    with providers.use_config(selected):
+        if mock_mode():
+            with llm.use_transport(None, system_rules=rules, provider_name="mock", model="mock"):
+                yield
+        else:
+            with llm.use_transport(api_transport(credentials), system_rules=rules,
+                                  provider_name=selected.sentence.provider, model=selected.sentence.model):
+                yield
 
 
 def mark_result(result: dict) -> dict:
@@ -148,13 +163,24 @@ def mark_result(result: dict) -> dict:
 def check_setup() -> dict:
     """Report presence only; no secret values, arbitrary env values or local paths."""
     mock = mock_mode()
-    key = bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())
+    from . import providers, service
+    problems = []
+    try:
+        selected = providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mock else providers.resolve_config()
+        credentials = service.Credentials.from_env()
+        roles={name:providers.role_status(getattr(selected,name),credentials) for name in ('sentence','decision')}
+        key = roles['sentence']['configuration_ready']
+        decision_ready=(roles['decision']['configuration_ready'] or
+                        (selected.decision.provider=='typesafe' and not os.environ.get('PP_DECISION_PROVIDER')))
+    except providers.ProviderError as exc:
+        roles={name:dict(provider='unavailable',configuration_ready=False,issues=[str(exc)]) for name in ('sentence','decision')}
+        key=decision_ready=False
+        problems.append(error_payload(exc))
     panel = panel_ready()
     from . import mcp_copy
     examples = all(name in mcp_copy.EXAMPLES for name in EXAMPLES)
-    problems = []
     if not mock and not key:
-        problems.append(error_payload(SetupError("missing_model_key")))
+        problems.extend(error_payload(SetupError(code)) for code in roles["sentence"]["issues"] if code in GUIDANCE)
     if not mock and not panel:
         problems.append(error_payload(SetupError("panel_not_ready")))
     from . import monthly
@@ -169,19 +195,20 @@ def check_setup() -> dict:
         law_ready = mock or key
     except SetupError:
         law_ready = False
-    data = public_rules.envelope({"law_check": {"ready": law_ready, "message": "근거 대조는 PP_EGM_LAWCHECK=1과 소스 체크아웃 또는 PP_LAW_CHECK_DIR의 고정 자료가 필요합니다. 기본 uvx·wheel 설치에서는 비활성입니다."}, "ledger": ledger,
+    data = public_rules.envelope({"roles": roles, "law_check": {"ready": law_ready, "message": "근거 대조는 PP_EGM_LAWCHECK=1과 소스 체크아웃 또는 PP_LAW_CHECK_DIR의 고정 자료가 필요합니다. 기본 uvx·wheel 설치에서는 비활성입니다."}, "ledger": ledger,
         "budget_advice": "전용 API 키와 제공자 콘솔의 월 지출 한도를 함께 설정하세요. ppservice는 별도 장부이므로 키를 나누세요.",
-        "mode": "mock" if mock else "real", "ready": mock or (key and panel),
-        "ready_by_kind": {"ask": mock or (key and panel), "review": mock or key, "law_check": law_ready},
-        "review": {"execution_available": True, "destinations": ["외부 전송 없음(0원 체험)" if mock else "해외 서버 전송(Anthropic, 미국)"],
-                   "message": "검토받기는 합성 인물 자료 없이 Anthropic API 키로 실행합니다. 해외 서버로 가린 문안을 보냅니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
-        "keys": {"anthropic_present": key, "typesafe_present": bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())},
+        "mode": "mock" if mock else "real", "ready": mock or (key and panel and decision_ready),
+        "ready_by_kind": {"ask": mock or (key and panel and decision_ready), "review": mock or key, "law_check": law_ready},
+        "review": {"execution_available": True, "destinations": [roles["sentence"].get("destination","설정 확인 필요")],
+                   "message": "검토받기는 합성 인물 자료 없이 선택한 문장 모델 키로 실행합니다. 보내는 곳: " + roles["sentence"].get("destination","설정 확인 필요") + ". 새 공급사는 실측 전(검증 안 됨)입니다. 법률 자문이 아니며, 소속 기관 보안지침이 우선합니다."},
+        "keys": {"anthropic_present": key, "typesafe_present": (not mock and bool((os.environ.get("TYPESAFE_API_KEY") or "").strip())),
+                 **{name+"_present": (not mock and bool((os.environ.get(env) or "").strip())) for name,env in (("openai","OPENAI_API_KEY"),("google","GEMINI_API_KEY"),("upstage","UPSTAGE_API_KEY"))}},
         "panel": {"available": panel, "demo_available": True}, "data": {"examples_available": examples},
         "clarity": {"mode": "skipped_free_trial" if mock else "optional",
                     "message": "무료 체험은 명료성 API를 호출하지 않습니다." if mock else "TYPESAFE_API_KEY가 있으면 선택적 명료성 점검을 합니다."},
         "free_trial_available": examples,
         "message": '무료 예시는 지금 가능: "무료 예시 보여 줘"라고 말하세요. 유료 설정은 나중: 내 문안으로 실행할 때만 준비하세요.',
-        "paid_setup": {"ready": mock or (key and panel), "message": "검토 → 번호로 고치기(무료) → 취지 확인·사용자 이유로 해제(무료) → 수정안 재검토(새 견적) → 멈춤·저장. 건당·월 상한은 장부에서 확인하세요."},
+        "paid_setup": {"ready": mock or (key and panel and decision_ready), "message": "검토 → 번호로 고치기(무료) → 취지 확인·사용자 이유로 해제(무료) → 수정안 재검토(새 견적) → 멈춤·저장. 건당·월 상한은 장부에서 확인하세요."},
         'next_action': '다음 할 일: "무료 예시 보여 줘"라고 말하세요.' if mock or problems else '다음 할 일: "이 공고문 검토받아 줘"라고 말하면 비용부터 보여 드립니다.',
         "problems": problems})
     data['summary'] = dict(text='\n'.join(['설정 확인이며 분석 결과가 아닙니다.', data['message'], data['paid_setup']['message'],
@@ -207,3 +234,25 @@ def try_example(example: str = "subway-free-ride") -> dict:
                            for k, v in archived_examples.REVIEW_EXAMPLES[0].items() if k != "approval_status"},
         "example": example, "cost_usd": 0, "result": result,
         "available_examples": [{"id": key, "title": mcp_copy.EXAMPLES[key].title} for key in EXAMPLES]})
+
+
+# Provider errors are fixed local templates; no untrusted model ids, URLs or response messages.
+GUIDANCE.update({
+    'decision_incomplete': ('판단 분포를 완성하지 못했습니다.', '실패한 판단이 있어 전체 숫자를 숨겼습니다. 비용 장부를 확인하고 새 견적을 요청하세요.'),
+    'provider_config_conflict': ('공급사 설정이 서로 다릅니다.', '새 역할 설정과 기존 설정을 맞춘 뒤 새 견적을 요청하세요.'),
+    'provider_contract_pending': ('이 판단 API의 공식 계약은 아직 확인 중입니다.', '검증된 판단 모델을 고르거나 판단 사용 안 함으로 새 견적을 요청하세요.'),
+    'unsupported_endpoint': ('허용되지 않은 AI 서버 주소입니다.', '공식 고정 주소 또는 loopback tev1 설정을 사용하세요.'),
+    'unsupported_model': ('이 역할에서 허용하지 않는 모델입니다.', 'check_setup에서 지원 모델을 확인하고 새 견적을 요청하세요.'),
+})
+for _vendor,_key in (('openai','OPENAI_API_KEY'),('google','GEMINI_API_KEY'),('upstage','UPSTAGE_API_KEY'),('typesafe','TYPESAFE_API_KEY')):
+    GUIDANCE['missing_'+_vendor+'_key'] = (_vendor+' 키가 없습니다.', _key+'를 설치 담당자가 로컬 비밀 설정에 연결하세요. Desktop에서는 무료 예시를 계속 보고, 유료 실행은 키가 연결된 Claude Code나 Codex에서 하세요. 키를 대화창이나 Desktop JSON에 적지 마세요.')
+
+for _vendor,_action in (
+    ('anthropic','Anthropic 키의 만료·폐기·워크스페이스와 Haiku 접근 권한·잔액을 확인하세요.'),
+    ('openai','OpenAI 프로젝트 API 키·상태와 선택한 모델의 프로젝트 권한을 확인하세요.'),
+    ('google','Gemini API 키·API 제한·유료 프로젝트와 모델 beta 권한을 확인하세요. 무료로 자동 전환하지 않습니다.'),
+    ('upstage','Upstage 조직 키와 선택한 리전·모델의 접근 권한을 확인하세요. 글로벌로 자동 전환하지 않습니다.'),
+    ('typesafe','TypeSafe Jev API 키와 계정·모델 권한을 확인하세요.'),
+    ('local','로컬 tev1의 PP_JEV_API_KEY와 서버 설정을 확인하세요.')):
+    GUIDANCE[_vendor+'_authentication_failed']=(_vendor+' 인증에 실패했습니다.',_action)
+    GUIDANCE[_vendor+'_permission_required']=(_vendor+' 접근 권한을 확인해야 합니다.',_action)

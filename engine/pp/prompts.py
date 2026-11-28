@@ -4,8 +4,11 @@ from __future__ import annotations
 from . import config, voice
 
 _JSON_ONLY = "반드시 JSON 객체 하나만 출력한다."
+REASON_GROUNDING_RULE = ("이유에는 프로필과 문안에 명시된 상황만 사용한다. "
+                         "나이·직업·소득·성별·지역만 보고 생활 습관, 능력, 자격을 추측하지 않는다. "
+                         "프로필에 적히지 않은 이동 빈도나 취업·가사 상황을 만들어 내지 않는다.")
 REACT_SYSTEM = ("당신은 아래 [인물] 본인이다. 인물의 처지와 이해관계에 비추어 솔직하게 반응한다. "
-                "중립적으로 보이려 애쓰지 말고, 모르는 것은 모른다고 한다. " + _JSON_ONLY)
+                "중립적으로 보이려 애쓰지 말고, 모르는 것은 모른다고 한다. " + REASON_GROUNDING_RULE + _JSON_ONLY)
 TARGET_SYSTEM = "당신은 정책 영향 분석가다. " + _JSON_ONLY
 CLUSTER_SYSTEM = "당신은 의견 분석가다. 주어진 내용만 근거로 묶고, 없는 내용을 지어내지 않는다. " + _JSON_ONLY
 OCC_SYSTEM = "당신은 한국표준직업분류 전문가다. " + _JSON_ONLY
@@ -261,8 +264,11 @@ def review_files():
 
 
 def review_fingerprint():
-    from . import case, public_rules, model_rates
-    return case.digest(model_rates.selected() + ":thinking=disabled:effort=low:" + REVIEW_RULE + _REVIEW_COMMON + public_rules.SYSTEM_RULES_REVIEW
+    from . import case, public_rules, model_rates, providers
+    from .provider_adapters.schemas import schema_for
+    selected=providers.resolve_config().sentence
+    model=model_rates.selected() if selected.provider=='mock' else selected.model
+    return case.digest(model + ":structured/1:" + str(schema_for('review_lens')) + ":thinking=disabled:effort=low:" + REVIEW_RULE + _REVIEW_COMMON + public_rules.SYSTEM_RULES_REVIEW
                        + "".join(path.read_text(encoding="utf-8") for path in review_files().values()))
 
 

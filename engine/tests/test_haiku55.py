@@ -36,7 +36,8 @@ def test_haiku55_request_and_content_free_diagnostics(monkeypatch, caplog):
     headers, body = calls[0]
     assert body['model'] == 'claude-haiku-5-5'
     assert body['thinking'] == {'type':'disabled'}
-    assert body['output_config'] == {'effort':'low'}
+    assert body['output_config']['effort'] == 'low'
+    assert body['output_config']['format']['type']=='json_schema'
     assert not {'temperature','top_p','top_k'} & body.keys()
     assert [m['role'] for m in body['messages']] == ['user']
     assert headers['Anthropic-version'] == '2023-06-01'

@@ -14,11 +14,11 @@ from tempfile import TemporaryDirectory
 
 from . import analyze_llm, attribution, budget, config, diagnostics, jev, jev_panel, llm, panel_provider, personas, policy_groups, public_rules, provenance, react, segment, visit_shared
 from . import mcp_setup
-from . import run_progress, net, provider_safety, recipients, model_rates
+from . import run_progress, net, provider_safety, recipients, model_rates, providers, provider_http
 
 from . import numbers
 
-_anthropic_open = net.urlopen
+_anthropic_open = provider_http.urlopen
 
 DEFAULT_SAMPLE = 200
 MAX_SAMPLE = panel_provider.MAX_N
@@ -27,7 +27,8 @@ MODEL = model_rates.DEFAULT
 
 
 def active_model():
-    return model_rates.selected(MODEL)
+    resolved = providers.resolve_config()
+    return model_rates.selected(MODEL) if resolved.mode == "mock" else resolved.sentence.model
 
 
 class RequestError(mcp_setup.SetupError):
@@ -40,13 +41,33 @@ class Credentials:
     anthropic: str = field(default="", repr=False)
     typesafe: str = field(default="", repr=False)
 
+    openai: str = field(default="", repr=False)
+    gemini: str = field(default="", repr=False)
+    upstage: str = field(default="", repr=False)
+    local: str = field(default="", repr=False)
+
     @classmethod
     def from_env(cls):
-        return cls(os.environ.get("ANTHROPIC_API_KEY", ""), os.environ.get("TYPESAFE_API_KEY", ""))
+        if mcp_setup.mock_mode():
+            return cls()
+        return cls(*(os.environ.get(name, "") for name in (
+            "ANTHROPIC_API_KEY", "TYPESAFE_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "UPSTAGE_API_KEY", "PP_JEV_API_KEY")))
 
-    def require(self):
-        if not mcp_setup.mock_mode() and not self.anthropic.strip():
-            raise RequestError("실제 실행용 Anthropic API 키가 없습니다.", "missing_model_key")
+    def key_for(self, provider):
+        return getattr(self, {'google':'gemini'}.get(provider,provider), '')
+
+    def secrets(self):
+        return tuple(getattr(self, name) for name in ('anthropic','typesafe','openai','gemini','upstage','local'))
+
+    def require(self, role='sentence', resolved=None):
+        if mcp_setup.mock_mode():
+            return
+        config = resolved or providers.resolve_config()
+        selected = getattr(config, role)
+        selected.require_contract()
+        if selected.provider not in {'mock','none','local'} and not self.key_for(selected.provider).strip():
+            raise RequestError(code='missing_model_key' if selected.provider=='anthropic' else 'missing_'+selected.provider+'_key',
+                               message=None)
 
 
 def validate(policy_text: str, sample: int = DEFAULT_SAMPLE, seed: int = 42, i_confirm_public: bool = False) -> None:
@@ -100,6 +121,7 @@ def normalize_baseline(policy_text, baseline=None):
         raise RequestError(str(exc)) from None
 
 
+@providers.frozen_config
 def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public: bool = False,
              limits=None, conditions=None, decision_sample=None, credentials=None, baseline=None) -> dict:
     """Transparent planning assumptions, never a quote or a measured runtime guarantee."""
@@ -149,6 +171,7 @@ def estimate(policy_text: str, sample: int = DEFAULT_SAMPLE, *, i_confirm_public
                       "분포 판단과 이유 수집 비용을 분리했으며 선택적 Jev 명료성 점검 비용은 포함하지 않습니다."})
 
 
+@providers.frozen_config
 def review_policy(version, lenses, limits, reservation=None, credentials=None, public_check=None):
     from . import case, fixes, review_lenses
     if public_check is None:
@@ -169,37 +192,12 @@ def review_policy(version, lenses, limits, reservation=None, credentials=None, p
 
 
 def _api_transport(credentials: Credentials):
-    def call(task, system, prompt, model, timeout):
-        selected = active_model()
-        payload = {"model": selected, "max_tokens": budget.output_limit(task=task),
-                           "system": system, "messages": [{"role": "user", "content": prompt}]}
-        if selected == model_rates.DEFAULT:
-            payload.update(thinking={"type": "disabled"}, output_config={"effort": "low"})
-        body = json.dumps(payload).encode()
-        request = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
-            "x-api-key": credentials.anthropic, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-        try:
-            with _anthropic_open(request, timeout=timeout) as response:
-                result = json.load(response)
-            budget.record_usage(result.get("usage"))
-            stop = result.get("stop_reason")
-            stop = stop if stop in {"end_turn", "max_tokens", "stop_sequence", "refusal", "tool_use", "pause_turn"} else "other"
-            types = sorted({c.get("type") if c.get("type") in {"thinking", "redacted_thinking", "tool_use", "server_tool_use"} else "other"
-                            for c in result["content"] if c.get("type") != "text"})
-            logging.getLogger(__name__).info("model_response", extra={"model": selected, "stop_reason": stop, "non_text_block_types": types})
-            text = provider_safety.redact("\n".join(c["text"] for c in result["content"] if c.get("type") == "text"), (credentials.anthropic, credentials.typesafe))
-            if stop == "max_tokens":
-                try:
-                    llm.extract_json(text)
-                except llm.LLMError:
-                    raise llm.LLMError("provider_output_truncated") from None
-            return text
-        except (budget.BudgetExceeded, llm.LLMError):
-            raise
-        except Exception:
-            # Provider response bodies and exception reprs may echo credentials; never export them.
-            raise llm.LLMError("Model API call failed; check key, balance, network and model access") from None
-    return call
+    from .provider_adapters.sentence import Transport
+    resolved = providers.resolve_config()
+    spec = resolved.sentence
+    if spec.provider == "mock":
+        spec = providers.resolve_config({**os.environ, "PP_LLM_PROVIDER":"anthropic", "PP_JEV_PROVIDER":""}).sentence
+    return Transport(spec, credentials, _anthropic_open)
 
 
 def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 42,
@@ -355,6 +353,7 @@ def _run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 4
             "limits": limits_notes})
 
 
+@providers.frozen_config
 def run_policy(policy_text: str, *, sample: int = DEFAULT_SAMPLE, seed: int = 42,
                credentials: Credentials | None = None, i_confirm_public: bool = False, limits=None,
                conditions=None, decision_sample=None, baseline=None, reservation=None) -> dict:
@@ -388,7 +387,7 @@ def _paid_run(kind, settings, reservation=None, *, release_lock=True):
     try:
         ledger = budget.Budget(limits, reservation.path if reservation else None,
                                lock_handle=reservation.handle if reservation else None)
-        with ledger.scope(), budget.use_prices(model_prices()):
+        with providers.use_config(), ledger.scope(), budget.use_prices(model_prices()):
             yield ledger
     except BaseException as exc:
         failure = exc

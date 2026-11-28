@@ -36,6 +36,8 @@ UPSTAGE_PRICE_PER_M_INPUT = UPSTAGE_DECIDE_MODELS["solar-decide"]
 _usage_lock = threading.Lock()
 _usage: dict[str, dict] = {}
 
+_decision_config = ContextVar("pp_decision_config", default=None)
+_decision_credentials = ContextVar("pp_decision_credentials", default=None)
 _request_key = ContextVar("pp_jev_key", default=None)
 _force_mock = ContextVar("pp_jev_force_mock", default=False)
 
@@ -54,20 +56,33 @@ def use_mock(enabled=False):
 def use_key(key):
     """Request-local TypeSafe credentials, without environment or disk fallback."""
     token = _request_key.set(key)
+    selected_token = None
+    if _decision_config.get() is not None:
+        from . import providers
+        selected_token = _decision_config.set(providers._model('typesafe','decision'))
     try:
         yield
     finally:
         _request_key.reset(token)
+        if selected_token is not None:
+            _decision_config.reset(selected_token)
 
 
 @contextmanager
 def ask_transport(credentials):
     """One request-local routing rule for quotes, planning and actual ask calls."""
     from . import mcp_setup
+    from . import providers
     mock = mcp_setup.mock_mode()
-    key = None if mock or provider() in {'upstage', 'mock'} else credentials.typesafe
-    with use_key(key), use_mock(mock):
-        yield
+    selected = providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mock else providers.resolve_config()
+    token = _decision_config.set(selected.decision)
+    credential_token = _decision_credentials.set(credentials)
+    try:
+        with use_mock(mock):
+            yield
+    finally:
+        _decision_credentials.reset(credential_token)
+        _decision_config.reset(token)
 
 
 class RateLimiter:
@@ -110,7 +125,7 @@ _cache_path = None
 
 
 def cache_enabled() -> bool:
-    return _request_key.get() is None and _env("PP_JEV_CACHE", "1") != "0"
+    return _decision_credentials.get() is None and _request_key.get() is None and _env("PP_JEV_CACHE", "1") != "0"
 
 
 def _cache():
@@ -146,6 +161,9 @@ class JevError(RuntimeError):
 def provider() -> str:
     if _force_mock.get():
         return "mock"
+    if _decision_config.get() is not None:
+        name = _decision_config.get().provider
+        return "api" if name in {"typesafe","local"} else name
     if _request_key.get() is not None:
         return "api"
     explicit = _env("PP_JEV_PROVIDER")
@@ -155,11 +173,15 @@ def provider() -> str:
 
 
 def model() -> str:
+    if _decision_config.get() is not None:
+        return _decision_config.get().model
     return _env("PP_JEV_MODEL") or ("solar-decide" if provider() == "upstage" else "jev-latest")
 
 
 def custom_endpoint() -> bool:
     """A custom endpoint is a legacy TypeSafe-compatible endpoint, never an Upstage override."""
+    if _decision_config.get() is not None:
+        return _decision_config.get().provider == "local"
     if _request_key.get() is not None:
         return False
     return provider() == "api" and bool(_env("PP_JEV_URL"))
@@ -202,6 +224,9 @@ def api_url() -> str:
     In particular, ``PP_JEV_URL`` cannot redirect an Upstage credential to another host; only the Upstage
     settings (UPSTAGE_BASE_URL, PP_UPSTAGE_REGION) move the Upstage endpoint.
     """
+    if _decision_config.get() is not None:
+        selected = _decision_config.get()
+        return selected.origin + selected.path
     if provider() == "upstage":
         return upstage_base_url() + "/systemone"
     return _env("PP_JEV_URL") if custom_endpoint() else TYPESAFE_API
@@ -249,6 +274,8 @@ def api_key() -> str | None:
     """Return only the key belonging to the selected hosted provider."""
     if _request_key.get() is not None:
         return _request_key.get() or None
+    if _decision_credentials.get() is not None:
+        return _decision_credentials.get().key_for(_decision_config.get().provider) or None
     if provider() == "upstage":
         return _env_or_repo_key("UPSTAGE_API_KEY")
     return _env_or_repo_key("TYPESAFE_API_KEY")
@@ -260,6 +287,8 @@ def upstage_price_per_m_input(name: str | None = None) -> float:
 
 
 def price_per_m_input() -> float:
+    if _decision_config.get() is not None:
+        return float(_decision_config.get().price.rates()[0])
     return upstage_price_per_m_input() if provider() == "upstage" else PRICE_PER_M_INPUT
 
 
@@ -343,6 +372,10 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
     """One System One call: a state plus a map of typed questions -> typed answers.
     Usage (calls, input tokens, seconds, cache hits) is tallied under `label`.
     cache=False always asks the model (used when measuring repeatability)."""
+    if _decision_config.get() is None and _env('PP_DECISION_PROVIDER') and _request_key.get() is None:
+        from .service import Credentials
+        with ask_transport(Credentials.from_env()):
+            return evaluate(state,questions,label=label,cache=cache,retries=retries,timeout=timeout)
     started = time.time()
     if provider() == "mock":
         base = json.dumps(state, ensure_ascii=False, sort_keys=True)
@@ -359,6 +392,34 @@ def evaluate(state, questions: dict, *, label: str = "other", cache: bool = True
         result = {"model": "mock", "answers": answers, "usage": {"input_tokens": 0, "output_tokens": 0}}
         budget.check_output(json.dumps(result, ensure_ascii=False))
         return result
+    if _decision_config.get() is not None:
+        from .provider_adapters import native_decision
+        from . import providers
+        spec = _decision_config.get()
+        credentials = _decision_credentials.get()
+        if _request_key.get() is not None:
+            from .service import Credentials
+            credentials = Credentials(typesafe=_request_key.get())
+        retries = budget.retries_limit(retries)
+        for attempt in range(retries+1):
+            try:
+                _limiter.wait()
+                out = native_decision.evaluate(spec,credentials,state,questions,timeout)
+                _record(label,int((out.get('usage') or {}).get('input_tokens',0)),time.time()-started)
+                return out
+            except providers.ProviderError:
+                raise
+            except Exception as exc:
+                from . import llm, decision
+                if isinstance(exc,budget.BudgetExceeded):
+                    raise
+                code = str(exc)
+                retryable = code == 'provider_connection_failed' or code == 'provider_http_429' or (code.startswith('provider_http_5') and len(code)==17)
+                if not retryable or attempt == retries:
+                    if isinstance(exc,decision.DecisionError):
+                        raise JevError('decision_incomplete') from None
+                    raise JevError(code if code in {'model_opt_in_required'} or code.startswith('provider_http_') else 'decision_incomplete') from None
+                time.sleep(min(2*(attempt+1),30))
     is_custom = custom_endpoint()
     key = _env("PP_JEV_API_KEY") or None if is_custom else api_key()
     if not key and not is_custom:

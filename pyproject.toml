@@ -21,7 +21,7 @@ where = ["engine"]
 include = ["pp", "pp.*", "ppservice", "ppservice.*"]
 
 [tool.setuptools.package-data]
-pp = ["data/examples/*.json", "data/prompts/review/*.md", "law_check_pin.json"]
+pp = ["data/examples/*.json", "data/prompts/review/*.md", "law_check_pin.json", "provider_contract_pin.json", "data/provider_contracts/*.json"]
 ppservice = ["data/persona-accuracy/*.json", "data/persona-context/*.json"]
 
 [tool.setuptools]

@@ -2,7 +2,20 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from . import monthly, public_rules, review_export, service, mcp_setup
+from . import monthly, public_rules, review_export, service, mcp_setup, providers
+
+
+def _planned_config(fn):
+    from functools import wraps
+    @wraps(fn)
+    def wrapped(*args,**kwargs):
+        try:
+            selected=providers.resolve_config({'PP_LLM_PROVIDER':'mock'}) if mcp_setup.mock_mode() else providers.resolve_config()
+        except providers.ProviderError:
+            raise service.RequestError('공급사 설정이 바뀌었습니다. estimate로 새 견적을 요청하세요.') from None
+        with providers.use_config(selected):
+            return fn(*args,**kwargs)
+    return wrapped
 
 
 class RunExperience:
@@ -16,6 +29,7 @@ class RunExperience:
         result["summary"]["text"] += "\n" + state["review_example"]["text"]
         return result
 
+    @providers.frozen_config
     def estimate(self, policy_text=None, sample=None, seed=None, i_confirm_public=None, limits=None, conditions=None, decision_sample=None, baseline=None, *, kind="ask", from_id=None, public_check=None, lenses=None):
         if kind != "ask":
             if any(v is not None for v in (sample, seed, i_confirm_public, conditions, decision_sample, baseline)):
@@ -28,6 +42,7 @@ class RunExperience:
         with self._lock:
             return self._plans.estimate(policy_text, service.DEFAULT_SAMPLE if sample is None else sample, 42 if seed is None else seed, False if i_confirm_public is None else i_confirm_public, limits, conditions, decision_sample, baseline)
 
+    @_planned_config
     def start_planned(self, policy_text=None, sample=None, seed=None, i_confirm_public=None, limits=None, plan_id=None, conditions=None, decision_sample=None, baseline=None):
         credentials = service.Credentials.from_env()
         overrides = dict(policy_text=policy_text, sample=sample, seed=seed,
